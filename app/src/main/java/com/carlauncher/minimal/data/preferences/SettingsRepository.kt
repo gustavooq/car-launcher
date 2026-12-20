@@ -1,0 +1,282 @@
+package com.carlauncher.minimal.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.carlauncher.minimal.data.model.ClockAlignment
+import com.carlauncher.minimal.data.model.ClockFormat
+import com.carlauncher.minimal.data.model.ClockSize
+import com.carlauncher.minimal.data.model.DrawerIconSize
+import com.carlauncher.minimal.data.model.FontPreset
+import com.carlauncher.minimal.data.model.HomeDisplayMode
+import com.carlauncher.minimal.data.model.LauncherSettings
+import com.carlauncher.minimal.data.model.ReadingScale
+import com.carlauncher.minimal.data.model.SecondaryBottomSlot
+import com.carlauncher.minimal.data.model.SecondaryTopSlot
+import com.carlauncher.minimal.data.model.ThemeColorMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "launcher_settings")
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val USE_ALBUM_ACCENT = booleanPreferencesKey("use_album_accent_color")
+        val FIXED_ACCENT_HEX = longPreferencesKey("fixed_accent_color_hex")
+        val FONT_PRESET = stringPreferencesKey("font_preset")
+        val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
+        val READING_SCALE = stringPreferencesKey("reading_scale")
+        val THEME_ID = stringPreferencesKey("theme_id")
+        val THEME_COLOR_MODE = stringPreferencesKey("theme_color_mode")
+        val HOME_DISPLAY_MODE = stringPreferencesKey("home_display_mode")
+        val SWAP_HOME_SIDES = booleanPreferencesKey("swap_home_sides")
+        val SECONDARY_TOP_SLOT = stringPreferencesKey("secondary_top_slot")
+        val SECONDARY_BOTTOM_SLOT = stringPreferencesKey("secondary_bottom_slot")
+        val CLOCK_FORMAT = stringPreferencesKey("clock_format")
+        val CLOCK_ALIGNMENT = stringPreferencesKey("clock_alignment")
+        val CLOCK_SIZE = stringPreferencesKey("clock_size")
+        val FULLSCREEN_MODE = booleanPreferencesKey("fullscreen_mode")
+        val HOME_ADDRESS = stringPreferencesKey("home_address")
+        val HOME_LAT = doublePreferencesKey("home_lat")
+        val HOME_LNG = doublePreferencesKey("home_lng")
+        val WORK_ADDRESS = stringPreferencesKey("work_address")
+        val WORK_LAT = doublePreferencesKey("work_lat")
+        val WORK_LNG = doublePreferencesKey("work_lng")
+        val DEFAULT_NAV_PACKAGE = stringPreferencesKey("default_nav_package")
+        val VEHICLE_IMAGE_PATH = stringPreferencesKey("vehicle_image_path")
+        val DEFAULT_MUSIC_PACKAGE = stringPreferencesKey("default_music_package")
+        val CUSTOM_FALLBACK_COVER_PATH = stringPreferencesKey("custom_fallback_cover_path")
+        val LAST_MEDIA_PACKAGE = stringPreferencesKey("last_media_package")
+        val FAVORITE_APPS = stringPreferencesKey("favorite_apps_map")
+        val HIDDEN_APPS = stringPreferencesKey("hidden_apps")
+        val DRAWER_CUSTOM_ORDER = stringPreferencesKey("drawer_custom_order")
+        val DRAWER_ICON_SIZE = stringPreferencesKey("drawer_icon_size")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+    }
+
+    val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
+        LauncherSettings(
+            useAlbumAccentColor = prefs[Keys.USE_ALBUM_ACCENT] ?: true,
+            fixedAccentColorHex = prefs[Keys.FIXED_ACCENT_HEX] ?: 0xFF3B82F6L,
+            fontPreset = FontPreset.fromId(prefs[Keys.FONT_PRESET]),
+            customFontPath = prefs[Keys.CUSTOM_FONT_PATH],
+            readingScale = ReadingScale.fromId(prefs[Keys.READING_SCALE]),
+            themeId = prefs[Keys.THEME_ID] ?: "oem_clean",
+            themeColorMode = ThemeColorMode.fromId(prefs[Keys.THEME_COLOR_MODE]),
+            homeDisplayMode = HomeDisplayMode.fromId(prefs[Keys.HOME_DISPLAY_MODE]),
+            swapHomeSides = prefs[Keys.SWAP_HOME_SIDES] ?: false,
+            secondaryTopSlot = SecondaryTopSlot.fromId(prefs[Keys.SECONDARY_TOP_SLOT]),
+            secondaryBottomSlot = SecondaryBottomSlot.fromId(prefs[Keys.SECONDARY_BOTTOM_SLOT]),
+            clockFormat = ClockFormat.fromId(prefs[Keys.CLOCK_FORMAT]),
+            clockAlignment = ClockAlignment.fromId(prefs[Keys.CLOCK_ALIGNMENT]),
+            clockSize = ClockSize.fromId(prefs[Keys.CLOCK_SIZE]),
+            fullscreenMode = prefs[Keys.FULLSCREEN_MODE] ?: true,
+            homeAddress = prefs[Keys.HOME_ADDRESS] ?: "",
+            homeLat = prefs[Keys.HOME_LAT],
+            homeLng = prefs[Keys.HOME_LNG],
+            workAddress = prefs[Keys.WORK_ADDRESS] ?: "",
+            workLat = prefs[Keys.WORK_LAT],
+            workLng = prefs[Keys.WORK_LNG],
+            defaultNavPackage = prefs[Keys.DEFAULT_NAV_PACKAGE] ?: LauncherSettings.MAPS_PACKAGE,
+            vehicleImagePath = prefs[Keys.VEHICLE_IMAGE_PATH],
+            defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE],
+            customFallbackCoverPath = prefs[Keys.CUSTOM_FALLBACK_COVER_PATH],
+            lastMediaPackage = prefs[Keys.LAST_MEDIA_PACKAGE],
+            favoriteApps = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
+            hiddenApps = decodeList(prefs[Keys.HIDDEN_APPS]).toSet(),
+            drawerCustomOrder = decodeList(prefs[Keys.DRAWER_CUSTOM_ORDER]),
+            drawerIconSize = DrawerIconSize.fromId(prefs[Keys.DRAWER_ICON_SIZE]),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+        )
+    }
+
+    suspend fun setUseAlbumAccentColor(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.USE_ALBUM_ACCENT] = enabled }
+    }
+
+    suspend fun setFixedAccentColorHex(colorHex: Long) {
+        context.dataStore.edit { it[Keys.FIXED_ACCENT_HEX] = colorHex }
+    }
+
+    suspend fun setFontPreset(preset: FontPreset) {
+        context.dataStore.edit { it[Keys.FONT_PRESET] = preset.id }
+    }
+
+    suspend fun setCustomFontPath(path: String?) {
+        context.dataStore.edit {
+            if (path == null) {
+                it.remove(Keys.CUSTOM_FONT_PATH)
+            } else {
+                it[Keys.CUSTOM_FONT_PATH] = path
+                it[Keys.FONT_PRESET] = FontPreset.CUSTOM.id
+            }
+        }
+    }
+
+    suspend fun setReadingScale(scale: ReadingScale) {
+        context.dataStore.edit { it[Keys.READING_SCALE] = scale.id }
+    }
+
+    suspend fun setThemeId(themeId: String) {
+        context.dataStore.edit { it[Keys.THEME_ID] = themeId }
+    }
+
+    suspend fun setThemeColorMode(mode: ThemeColorMode) {
+        context.dataStore.edit { it[Keys.THEME_COLOR_MODE] = mode.id }
+    }
+
+    suspend fun setHomeDisplayMode(mode: HomeDisplayMode) {
+        context.dataStore.edit { it[Keys.HOME_DISPLAY_MODE] = mode.id }
+    }
+
+    suspend fun setSwapHomeSides(swap: Boolean) {
+        context.dataStore.edit { it[Keys.SWAP_HOME_SIDES] = swap }
+    }
+
+    suspend fun setSecondaryTopSlot(slot: SecondaryTopSlot) {
+        context.dataStore.edit { it[Keys.SECONDARY_TOP_SLOT] = slot.id }
+    }
+
+    suspend fun setSecondaryBottomSlot(slot: SecondaryBottomSlot) {
+        context.dataStore.edit { it[Keys.SECONDARY_BOTTOM_SLOT] = slot.id }
+    }
+
+    suspend fun setClockFormat(format: ClockFormat) {
+        context.dataStore.edit { it[Keys.CLOCK_FORMAT] = format.id }
+    }
+
+    suspend fun setClockAlignment(alignment: ClockAlignment) {
+        context.dataStore.edit { it[Keys.CLOCK_ALIGNMENT] = alignment.id }
+    }
+
+    suspend fun setClockSize(size: ClockSize) {
+        context.dataStore.edit { it[Keys.CLOCK_SIZE] = size.id }
+    }
+
+    suspend fun setFullscreenMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FULLSCREEN_MODE] = enabled }
+    }
+
+    suspend fun setDefaultNavPackage(packageName: String) {
+        context.dataStore.edit { it[Keys.DEFAULT_NAV_PACKAGE] = packageName }
+    }
+
+    suspend fun setHomeDestination(address: String, lat: Double?, lng: Double?) {
+        context.dataStore.edit {
+            it[Keys.HOME_ADDRESS] = address.trim()
+            if (lat != null && lng != null) {
+                it[Keys.HOME_LAT] = lat
+                it[Keys.HOME_LNG] = lng
+            } else {
+                it.remove(Keys.HOME_LAT)
+                it.remove(Keys.HOME_LNG)
+            }
+        }
+    }
+
+    suspend fun setWorkDestination(address: String, lat: Double?, lng: Double?) {
+        context.dataStore.edit {
+            it[Keys.WORK_ADDRESS] = address.trim()
+            if (lat != null && lng != null) {
+                it[Keys.WORK_LAT] = lat
+                it[Keys.WORK_LNG] = lng
+            } else {
+                it.remove(Keys.WORK_LAT)
+                it.remove(Keys.WORK_LNG)
+            }
+        }
+    }
+
+    suspend fun setVehicleImagePath(path: String?) {
+        context.dataStore.edit {
+            if (path == null) it.remove(Keys.VEHICLE_IMAGE_PATH)
+            else it[Keys.VEHICLE_IMAGE_PATH] = path
+        }
+    }
+
+    suspend fun setDefaultMusicPackage(packageName: String?) {
+        context.dataStore.edit {
+            if (packageName.isNullOrBlank()) it.remove(Keys.DEFAULT_MUSIC_PACKAGE)
+            else it[Keys.DEFAULT_MUSIC_PACKAGE] = packageName
+        }
+    }
+
+    suspend fun setCustomFallbackCoverPath(path: String?) {
+        context.dataStore.edit {
+            if (path == null) it.remove(Keys.CUSTOM_FALLBACK_COVER_PATH)
+            else it[Keys.CUSTOM_FALLBACK_COVER_PATH] = path
+        }
+    }
+
+    suspend fun setLastMediaPackage(packageName: String?) {
+        context.dataStore.edit {
+            if (packageName.isNullOrBlank()) it.remove(Keys.LAST_MEDIA_PACKAGE)
+            else it[Keys.LAST_MEDIA_PACKAGE] = packageName
+        }
+    }
+
+    suspend fun setFavoriteSlot(slot: Int, componentName: String?) {
+        context.dataStore.edit { prefs ->
+            val current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]).toMutableMap()
+            if (componentName.isNullOrBlank()) {
+                current.remove(slot)
+            } else {
+                current[slot] = componentName
+            }
+            prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(current)
+        }
+    }
+
+    suspend fun setHiddenApps(hidden: Set<String>) {
+        context.dataStore.edit {
+            if (hidden.isEmpty()) it.remove(Keys.HIDDEN_APPS)
+            else it[Keys.HIDDEN_APPS] = hidden.joinToString("|")
+        }
+    }
+
+    suspend fun setDrawerCustomOrder(order: List<String>) {
+        context.dataStore.edit {
+            if (order.isEmpty()) it.remove(Keys.DRAWER_CUSTOM_ORDER)
+            else it[Keys.DRAWER_CUSTOM_ORDER] = order.joinToString("|")
+        }
+    }
+
+    suspend fun setDrawerIconSize(size: DrawerIconSize) {
+        context.dataStore.edit { it[Keys.DRAWER_ICON_SIZE] = size.id }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    private fun encodeFavoriteMap(map: Map<Int, String>): String =
+        map.entries
+            .sortedBy { it.key }
+            .joinToString(separator = "|") { (slot, component) -> "$slot=$component" }
+
+    private fun decodeFavoriteMap(raw: String?): Map<Int, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return buildMap {
+            raw.split("|").forEach { pair ->
+                val idx = pair.indexOf('=')
+                if (idx > 0) {
+                    val slot = pair.substring(0, idx).toIntOrNull()
+                    val component = pair.substring(idx + 1)
+                    if (slot != null && slot in 0 until LauncherSettings.MAX_FAVORITE_SLOTS && component.isNotBlank()) {
+                        put(slot, component)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun decodeList(raw: String?): List<String> =
+        raw?.split("|")?.filter { it.isNotBlank() }.orEmpty()
+}
