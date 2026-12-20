@@ -16,6 +16,7 @@ import com.carlauncher.minimal.data.model.DrawerIconSize
 import com.carlauncher.minimal.data.model.FontPreset
 import com.carlauncher.minimal.data.model.HomeDisplayMode
 import com.carlauncher.minimal.data.model.LauncherSettings
+import com.carlauncher.minimal.data.model.PrimaryCardSlot
 import com.carlauncher.minimal.data.model.ReadingScale
 import com.carlauncher.minimal.data.model.SecondaryBottomSlot
 import com.carlauncher.minimal.data.model.SecondaryTopSlot
@@ -37,11 +38,18 @@ class SettingsRepository(private val context: Context) {
         val THEME_COLOR_MODE = stringPreferencesKey("theme_color_mode")
         val HOME_DISPLAY_MODE = stringPreferencesKey("home_display_mode")
         val SWAP_HOME_SIDES = booleanPreferencesKey("swap_home_sides")
+        val PRIMARY_CARD_SLOT = stringPreferencesKey("primary_card_slot")
         val SECONDARY_TOP_SLOT = stringPreferencesKey("secondary_top_slot")
         val SECONDARY_BOTTOM_SLOT = stringPreferencesKey("secondary_bottom_slot")
         val CLOCK_FORMAT = stringPreferencesKey("clock_format")
         val CLOCK_ALIGNMENT = stringPreferencesKey("clock_alignment")
         val CLOCK_SIZE = stringPreferencesKey("clock_size")
+        val USE_OEM_ICONS = booleanPreferencesKey("use_oem_icons")
+        val WELCOME_ENABLED = booleanPreferencesKey("welcome_enabled")
+        val VEHICLE_NAME = stringPreferencesKey("vehicle_name")
+        val VEHICLE_BRAND_LOGO_PATH = stringPreferencesKey("vehicle_brand_logo_path")
+        val HIDE_DEFAULT_VEHICLE_IMAGE = booleanPreferencesKey("hide_default_vehicle_image")
+        val DRIVING_MODE_BLOCK_POPUPS = booleanPreferencesKey("driving_mode_block_popups")
         val FULLSCREEN_MODE = booleanPreferencesKey("fullscreen_mode")
         val HOME_ADDRESS = stringPreferencesKey("home_address")
         val HOME_LAT = doublePreferencesKey("home_lat")
@@ -72,11 +80,18 @@ class SettingsRepository(private val context: Context) {
             themeColorMode = ThemeColorMode.fromId(prefs[Keys.THEME_COLOR_MODE]),
             homeDisplayMode = HomeDisplayMode.fromId(prefs[Keys.HOME_DISPLAY_MODE]),
             swapHomeSides = prefs[Keys.SWAP_HOME_SIDES] ?: false,
+            primaryCardSlot = PrimaryCardSlot.fromId(prefs[Keys.PRIMARY_CARD_SLOT]),
             secondaryTopSlot = SecondaryTopSlot.fromId(prefs[Keys.SECONDARY_TOP_SLOT]),
             secondaryBottomSlot = SecondaryBottomSlot.fromId(prefs[Keys.SECONDARY_BOTTOM_SLOT]),
             clockFormat = ClockFormat.fromId(prefs[Keys.CLOCK_FORMAT]),
             clockAlignment = ClockAlignment.fromId(prefs[Keys.CLOCK_ALIGNMENT]),
             clockSize = ClockSize.fromId(prefs[Keys.CLOCK_SIZE]),
+            useOemIcons = prefs[Keys.USE_OEM_ICONS] ?: false,
+            welcomeEnabled = prefs[Keys.WELCOME_ENABLED] ?: true,
+            vehicleName = prefs[Keys.VEHICLE_NAME] ?: "",
+            vehicleBrandLogoPath = prefs[Keys.VEHICLE_BRAND_LOGO_PATH],
+            hideDefaultVehicleImage = prefs[Keys.HIDE_DEFAULT_VEHICLE_IMAGE] ?: false,
+            drivingModeBlockPopups = prefs[Keys.DRIVING_MODE_BLOCK_POPUPS] ?: false,
             fullscreenMode = prefs[Keys.FULLSCREEN_MODE] ?: true,
             homeAddress = prefs[Keys.HOME_ADDRESS] ?: "",
             homeLat = prefs[Keys.HOME_LAT],
@@ -138,6 +153,37 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSwapHomeSides(swap: Boolean) {
         context.dataStore.edit { it[Keys.SWAP_HOME_SIDES] = swap }
+    }
+
+    suspend fun setPrimaryCardSlot(slot: PrimaryCardSlot) {
+        context.dataStore.edit { it[Keys.PRIMARY_CARD_SLOT] = slot.id }
+    }
+
+    suspend fun setUseOemIcons(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.USE_OEM_ICONS] = enabled }
+    }
+
+    suspend fun setWelcomeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WELCOME_ENABLED] = enabled }
+    }
+
+    suspend fun setVehicleName(name: String) {
+        context.dataStore.edit { it[Keys.VEHICLE_NAME] = name.trim() }
+    }
+
+    suspend fun setVehicleBrandLogoPath(path: String?) {
+        context.dataStore.edit {
+            if (path == null) it.remove(Keys.VEHICLE_BRAND_LOGO_PATH)
+            else it[Keys.VEHICLE_BRAND_LOGO_PATH] = path
+        }
+    }
+
+    suspend fun setHideDefaultVehicleImage(hide: Boolean) {
+        context.dataStore.edit { it[Keys.HIDE_DEFAULT_VEHICLE_IMAGE] = hide }
+    }
+
+    suspend fun setDrivingModeBlockPopups(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DRIVING_MODE_BLOCK_POPUPS] = enabled }
     }
 
     suspend fun setSecondaryTopSlot(slot: SecondaryTopSlot) {

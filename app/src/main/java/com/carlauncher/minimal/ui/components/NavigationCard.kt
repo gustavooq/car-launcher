@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.carlauncher.minimal.R
 import com.carlauncher.minimal.data.model.NavigationState
 import com.carlauncher.minimal.ui.theme.LocalLauncherTheme
 import java.io.File
@@ -54,6 +56,7 @@ import java.io.File
 fun NavigationCard(
     state: NavigationState,
     vehicleImagePath: String?,
+    hideDefaultVehicleImage: Boolean,
     onOpenActiveNav: () -> Unit,
     onHomeClick: () -> Unit,
     onWorkClick: () -> Unit,
@@ -106,6 +109,7 @@ fun NavigationCard(
                         mode = mode,
                         state = idle,
                         vehicleImagePath = vehicleImagePath,
+                        hideDefaultVehicleImage = hideDefaultVehicleImage,
                         onHomeClick = onHomeClick,
                         onWorkClick = onWorkClick,
                         onOpenMapClick = onOpenMapClick
@@ -285,6 +289,7 @@ private fun IdleNavigationContent(
     mode: String,
     state: NavigationState.Idle,
     vehicleImagePath: String?,
+    hideDefaultVehicleImage: Boolean,
     onHomeClick: () -> Unit,
     onWorkClick: () -> Unit,
     onOpenMapClick: () -> Unit
@@ -303,7 +308,10 @@ private fun IdleNavigationContent(
             contentAlignment = Alignment.Center
         ) {
             when (mode) {
-                "vehicle" -> VehiclePreview(vehicleImagePath = vehicleImagePath)
+                "vehicle" -> VehiclePreview(
+                    vehicleImagePath = vehicleImagePath,
+                    hideDefaultVehicleImage = hideDefaultVehicleImage
+                )
                 "gps_lost" -> SpeedometerDisplay(speedText = "--", isMuted = true, showGpsOff = true)
                 else -> SpeedometerDisplay(speedText = state.speedKmh.toString(), isMuted = false, showGpsOff = false)
             }
@@ -337,43 +345,59 @@ private fun IdleNavigationContent(
 }
 
 @Composable
-private fun VehiclePreview(vehicleImagePath: String?) {
+private fun VehiclePreview(
+    vehicleImagePath: String?,
+    hideDefaultVehicleImage: Boolean
+) {
     val theme = LocalLauncherTheme.current
     val file = vehicleImagePath?.let { File(it) }
 
-    if (file != null && file.exists()) {
-        val context = LocalContext.current
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(file)
-                .allowHardware(false)
-                .allowRgb565(false)
-                .build(),
-            contentDescription = "Veículo",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        )
-    } else {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.DirectionsCar,
+    when {
+        file != null && file.exists() -> {
+            val context = LocalContext.current
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(file)
+                    .allowHardware(false)
+                    .allowRgb565(false)
+                    .build(),
                 contentDescription = "Veículo",
-                tint = theme.config.textSecondary.copy(alpha = 0.7f),
-                modifier = Modifier.size(148.dp)
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Adicione a foto PNG do veículo nas Configurações",
-                color = theme.config.textTertiary,
-                fontFamily = theme.uiFont,
-                fontSize = (14 * theme.scaleFactor).sp,
-                textAlign = TextAlign.Center
+        }
+        !hideDefaultVehicleImage -> {
+            Image(
+                painter = painterResource(id = R.drawable.default_vehicle),
+                contentDescription = "Veículo padrão",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             )
+        }
+        else -> {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DirectionsCar,
+                    contentDescription = "Veículo",
+                    tint = theme.config.textSecondary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(148.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Adicione a foto PNG do veículo em Configurações → Veículo",
+                    color = theme.config.textTertiary,
+                    fontFamily = theme.uiFont,
+                    fontSize = (14 * theme.scaleFactor).sp,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

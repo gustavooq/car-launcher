@@ -4,10 +4,14 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,21 +36,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -67,15 +74,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.carlauncher.minimal.R
 import com.carlauncher.minimal.data.model.AppInfo
 import com.carlauncher.minimal.data.model.ClockAlignment
 import com.carlauncher.minimal.data.model.ClockFormat
@@ -84,11 +98,15 @@ import com.carlauncher.minimal.data.model.FontPreset
 import com.carlauncher.minimal.data.model.HomeDisplayMode
 import com.carlauncher.minimal.data.model.LauncherSettings
 import com.carlauncher.minimal.data.model.NotificationDiagnosticEntry
+import com.carlauncher.minimal.data.model.PrimaryCardSlot
 import com.carlauncher.minimal.data.model.ReadingScale
 import com.carlauncher.minimal.data.model.SecondaryBottomSlot
 import com.carlauncher.minimal.data.model.SecondaryTopSlot
 import com.carlauncher.minimal.data.model.ThemeColorMode
 import com.carlauncher.minimal.ui.components.DefaultAlbumArt
+import com.carlauncher.minimal.ui.components.OemBottomSheetPanel
+import com.carlauncher.minimal.ui.components.OemSegmentedControl
+import com.carlauncher.minimal.ui.components.OemSettingRow
 import com.carlauncher.minimal.ui.theme.LauncherThemes
 import com.carlauncher.minimal.ui.theme.LocalLauncherTheme
 import com.carlauncher.minimal.viewmodel.PermissionsStatus
@@ -102,6 +120,7 @@ fun SettingsScreen(
     permissions: PermissionsStatus,
     installedApps: List<AppInfo>,
     diagnosticLogs: List<NotificationDiagnosticEntry>,
+    hasDndAccess: Boolean,
     isFetchingHomeLocation: Boolean,
     isFetchingWorkLocation: Boolean,
     homeSavedFeedback: Boolean,
@@ -109,10 +128,12 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onUseAlbumAccentChange: (Boolean) -> Unit,
     onFixedAccentChange: (Long) -> Unit,
+    onUseOemIconsChange: (Boolean) -> Unit,
     onFontPresetChange: (FontPreset) -> Unit,
     onImportFont: (Uri) -> Unit,
     onReadingScaleChange: (ReadingScale) -> Unit,
     onSwapHomeSidesChange: (Boolean) -> Unit,
+    onPrimaryCardSlotChange: (PrimaryCardSlot) -> Unit,
     onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
     onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit,
     onClockFormatChange: (ClockFormat) -> Unit,
@@ -129,30 +150,45 @@ fun SettingsScreen(
     onUseCurrentLocationWork: () -> Unit,
     onImportVehicleImage: (Uri) -> Unit,
     onRemoveVehicleImage: () -> Unit,
+    onRestoreDefaultVehicleImage: () -> Unit,
+    onWelcomeEnabledChange: (Boolean) -> Unit,
+    onVehicleNameChange: (String) -> Unit,
+    onImportBrandLogo: (Uri) -> Unit,
+    onRemoveBrandLogo: () -> Unit,
+    onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
+    onOpenMapsNotificationSettings: () -> Unit,
     onDefaultMusicChange: (String?) -> Unit,
     onImportFallbackCover: (Uri) -> Unit,
     onRemoveFallbackCover: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
+    onSendBugReportEmail: () -> Unit,
     onClearDiagnostics: () -> Unit
 ) {
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
     var editingOemTheme by remember { mutableStateOf(false) }
+    var showMusicPickerSheet by remember { mutableStateOf(false) }
+    var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
     BackHandler {
-        if (editingOemTheme) editingOemTheme = false
-        else onBack()
+        when {
+            showMusicPickerSheet -> showMusicPickerSheet = false
+            showDiagnosticsSheet -> showDiagnosticsSheet = false
+            editingOemTheme -> editingOemTheme = false
+            else -> onBack()
+        }
     }
 
     val visibleTabs = remember(permissions.hasAnyMissing) {
         buildList {
+            add(SettingsTab.PANEL)
             add(SettingsTab.APPEARANCE)
+            add(SettingsTab.VEHICLE)
             add(SettingsTab.THEMES)
-            add(SettingsTab.NAVIGATION_VEHICLE)
-            add(SettingsTab.MUSIC)
+            add(SettingsTab.INFO)
             if (permissions.hasAnyMissing) {
                 add(SettingsTab.PERMISSIONS)
             }
@@ -162,7 +198,7 @@ fun SettingsScreen(
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     LaunchedEffect(visibleTabs) {
         if (selectedTab !in visibleTabs) {
-            selectedTab = SettingsTab.APPEARANCE
+            selectedTab = SettingsTab.PANEL
         }
     }
 
@@ -174,186 +210,223 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportVehicleImage(uri) }
 
+    val brandLogoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onImportBrandLogo(uri) }
+
     val fallbackCoverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportFallbackCover(uri) }
 
-    var showDiagnosticsDialog by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cfg.backgroundColor)
-    ) {
-        // Left sidebar (~30%)
-        Column(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(
             modifier = Modifier
-                .weight(0.30f)
-                .fillMaxHeight()
-                .background(cfg.surfaceColor.copy(alpha = 0.45f))
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .fillMaxSize()
+                .background(cfg.backgroundColor)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 20.dp)
+            // Left sidebar — exact 29% width matching user's reference image
+            val sidebarBg = if (theme.isDark) Color(0xFF12151B) else Color(0xFFE5E9F0)
+            Column(
+                modifier = Modifier
+                    .weight(0.29f)
+                    .fillMaxHeight()
+                    .background(sidebarBg)
+                    .padding(vertical = 22.dp)
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Voltar",
-                        tint = cfg.textPrimary
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Configurações",
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (22 * theme.scaleFactor).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                visibleTabs.forEach { tab ->
-                    val isSelected = selectedTab == tab
-                    val icon = when (tab) {
-                        SettingsTab.APPEARANCE -> Icons.Outlined.Palette
-                        SettingsTab.THEMES -> Icons.Outlined.Style
-                        SettingsTab.NAVIGATION_VEHICLE -> Icons.Outlined.Navigation
-                        SettingsTab.MUSIC -> Icons.Outlined.MusicNote
-                        SettingsTab.PERMISSIONS -> Icons.Outlined.Security
-                    }
-                    SidebarItem(
-                        label = tab.label,
-                        icon = icon,
-                        selected = isSelected,
-                        showDot = tab == SettingsTab.PERMISSIONS && permissions.hasAnyMissing,
-                        onClick = {
-                            selectedTab = tab
-                            editingOemTheme = false
-                        }
-                    )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .fillMaxHeight()
-                .background(cfg.borderColor)
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(0.70f)
-                .fillMaxHeight()
-                .padding(horizontal = 30.dp, vertical = 24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    modifier = Modifier.padding(start = 14.dp, end = 16.dp, bottom = 22.dp)
                 ) {
-                    IconButton(onClick = { editingOemTheme = false }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar", tint = cfg.textPrimary)
+                    IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Voltar",
+                            tint = cfg.textPrimary
+                        )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Configurações do Tema OEM Clean",
+                        text = "Configurações",
                         color = cfg.textPrimary,
                         fontFamily = theme.uiFont,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = (24 * theme.scaleFactor).sp
+                        fontSize = (22 * theme.scaleFactor).coerceAtMost(26f).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                OemThemeConfigSection(
-                    settings = settings,
-                    onThemeColorModeChange = onThemeColorModeChange,
-                    onHomeDisplayModeChange = onHomeDisplayModeChange
-                )
-            } else {
-                Text(
-                    text = selectedTab.label,
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (26 * theme.scaleFactor).sp,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
 
-                when (selectedTab) {
-                    SettingsTab.APPEARANCE -> AppearanceSection(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    visibleTabs.forEach { tab ->
+                        val isSelected = selectedTab == tab
+                        val icon = when (tab) {
+                            SettingsTab.PANEL -> Icons.Outlined.Speed
+                            SettingsTab.APPEARANCE -> Icons.Outlined.Dashboard
+                            SettingsTab.VEHICLE -> Icons.Outlined.DirectionsCar
+                            SettingsTab.THEMES -> Icons.Outlined.Palette
+                            SettingsTab.INFO -> Icons.Outlined.Info
+                            SettingsTab.PERMISSIONS -> Icons.Outlined.Security
+                        }
+                        SidebarNavItem(
+                            label = tab.label,
+                            icon = icon,
+                            selected = isSelected,
+                            showDot = tab == SettingsTab.PERMISSIONS && permissions.hasAnyMissing,
+                            onClick = {
+                                selectedTab = tab
+                                editingOemTheme = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Hairline vertical divider
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(cfg.borderColor.copy(alpha = 0.7f))
+            )
+
+            // Right flat detail panel (71%)
+            Column(
+                modifier = Modifier
+                    .weight(0.71f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 38.dp, vertical = 26.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    ) {
+                        IconButton(onClick = { editingOemTheme = false }, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = cfg.textPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Tema OEM Clean",
+                            color = cfg.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (26 * theme.scaleFactor).coerceAtMost(32f).sp
+                        )
+                    }
+                    OemThemeConfigSection(
                         settings = settings,
-                        onUseAlbumAccentChange = onUseAlbumAccentChange,
-                        onFixedAccentChange = onFixedAccentChange,
-                        onFontPresetChange = onFontPresetChange,
-                        onImportFontClick = { fontPicker.launch(arrayOf("font/*", "application/octet-stream")) },
-                        onReadingScaleChange = onReadingScaleChange,
-                        onSwapHomeSidesChange = onSwapHomeSidesChange,
-                        onSecondaryTopSlotChange = onSecondaryTopSlotChange,
-                        onSecondaryBottomSlotChange = onSecondaryBottomSlotChange,
-                        onClockFormatChange = onClockFormatChange,
-                        onClockAlignmentChange = onClockAlignmentChange,
-                        onClockSizeChange = onClockSizeChange,
-                        onFullscreenChange = onFullscreenChange
+                        onThemeColorModeChange = onThemeColorModeChange,
+                        onHomeDisplayModeChange = onHomeDisplayModeChange
                     )
-                    SettingsTab.THEMES -> ThemesSection(
-                        selectedThemeId = settings.themeId,
-                        settings = settings,
-                        onSelectTheme = onThemeChange,
-                        onOpenOemThemeConfig = { editingOemTheme = true }
+                } else {
+                    Text(
+                        text = selectedTab.label,
+                        color = cfg.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (28 * theme.scaleFactor).coerceAtMost(34f).sp,
+                        modifier = Modifier.padding(bottom = 16.dp)
                     )
-                    SettingsTab.NAVIGATION_VEHICLE -> NavigationVehicleSection(
-                        settings = settings,
-                        isFetchingHomeLocation = isFetchingHomeLocation,
-                        isFetchingWorkLocation = isFetchingWorkLocation,
-                        homeSavedFeedback = homeSavedFeedback,
-                        workSavedFeedback = workSavedFeedback,
-                        onDefaultNavChange = onDefaultNavChange,
-                        onSaveHomeAddress = onSaveHomeAddress,
-                        onSaveWorkAddress = onSaveWorkAddress,
-                        onUseCurrentLocationHome = onUseCurrentLocationHome,
-                        onUseCurrentLocationWork = onUseCurrentLocationWork,
-                        onImportVehicleClick = { vehicleImagePicker.launch(arrayOf("image/png", "image/*")) },
-                        onRemoveVehicleImage = onRemoveVehicleImage,
-                        onOpenDiagnostics = { showDiagnosticsDialog = true }
-                    )
-                    SettingsTab.MUSIC -> MusicSection(
-                        installedApps = installedApps,
-                        selectedPackage = settings.defaultMusicPackage,
-                        customFallbackCoverPath = settings.customFallbackCoverPath,
-                        onSelectPackage = onDefaultMusicChange,
-                        onImportFallbackCoverClick = { fallbackCoverPicker.launch(arrayOf("image/*")) },
-                        onRemoveFallbackCover = onRemoveFallbackCover
-                    )
-                    SettingsTab.PERMISSIONS -> PermissionsSection(
-                        permissions = permissions,
-                        onRequestNotificationAccess = onRequestNotificationAccess,
-                        onRequestLocationPermission = onRequestLocationPermission,
-                        onRequestDefaultLauncher = onRequestDefaultLauncher
-                    )
+
+                    when (selectedTab) {
+                        SettingsTab.PANEL -> PanelSection(
+                            settings = settings,
+                            installedApps = installedApps,
+                            onPrimaryCardSlotChange = onPrimaryCardSlotChange,
+                            onSecondaryTopSlotChange = onSecondaryTopSlotChange,
+                            onSecondaryBottomSlotChange = onSecondaryBottomSlotChange,
+                            onClockFormatChange = onClockFormatChange,
+                            onClockAlignmentChange = onClockAlignmentChange,
+                            onClockSizeChange = onClockSizeChange,
+                            onOpenMusicPicker = { showMusicPickerSheet = true },
+                            onImportFallbackCoverClick = { fallbackCoverPicker.launch(arrayOf("image/*")) },
+                            onRemoveFallbackCover = onRemoveFallbackCover,
+                            onFullscreenChange = onFullscreenChange,
+                            onSwapHomeSidesChange = onSwapHomeSidesChange
+                        )
+                        SettingsTab.APPEARANCE -> AppearanceSection(
+                            settings = settings,
+                            onUseAlbumAccentChange = onUseAlbumAccentChange,
+                            onFixedAccentChange = onFixedAccentChange,
+                            onUseOemIconsChange = onUseOemIconsChange,
+                            onFontPresetChange = onFontPresetChange,
+                            onImportFontClick = { fontPicker.launch(arrayOf("font/*", "application/octet-stream")) },
+                            onReadingScaleChange = onReadingScaleChange
+                        )
+                        SettingsTab.VEHICLE -> VehicleSection(
+                            settings = settings,
+                            hasDndAccess = hasDndAccess,
+                            isFetchingHomeLocation = isFetchingHomeLocation,
+                            isFetchingWorkLocation = isFetchingWorkLocation,
+                            homeSavedFeedback = homeSavedFeedback,
+                            workSavedFeedback = workSavedFeedback,
+                            onImportVehicleClick = { vehicleImagePicker.launch(arrayOf("image/png", "image/*")) },
+                            onRemoveVehicleImage = onRemoveVehicleImage,
+                            onRestoreDefaultVehicleImage = onRestoreDefaultVehicleImage,
+                            onWelcomeEnabledChange = onWelcomeEnabledChange,
+                            onVehicleNameChange = onVehicleNameChange,
+                            onImportBrandLogoClick = { brandLogoPicker.launch(arrayOf("image/png", "image/*")) },
+                            onRemoveBrandLogo = onRemoveBrandLogo,
+                            onDefaultNavChange = onDefaultNavChange,
+                            onSaveHomeAddress = onSaveHomeAddress,
+                            onSaveWorkAddress = onSaveWorkAddress,
+                            onUseCurrentLocationHome = onUseCurrentLocationHome,
+                            onUseCurrentLocationWork = onUseCurrentLocationWork,
+                            onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
+                            onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
+                        )
+                        SettingsTab.THEMES -> ThemesSection(
+                            selectedThemeId = settings.themeId,
+                            settings = settings,
+                            onSelectTheme = onThemeChange,
+                            onOpenOemThemeConfig = { editingOemTheme = true }
+                        )
+                        SettingsTab.INFO -> InfoSection(
+                            onSendBugReportEmail = onSendBugReportEmail,
+                            onOpenHiddenDiagnostics = { showDiagnosticsSheet = true }
+                        )
+                        SettingsTab.PERMISSIONS -> PermissionsSection(
+                            permissions = permissions,
+                            onRequestNotificationAccess = onRequestNotificationAccess,
+                            onRequestLocationPermission = onRequestLocationPermission,
+                            onRequestDefaultLauncher = onRequestDefaultLauncher
+                        )
+                    }
                 }
             }
         }
-    }
 
-    if (showDiagnosticsDialog) {
-        DiagnosticsDialog(
-            entries = diagnosticLogs,
-            onClear = onClearDiagnostics,
-            onDismiss = { showDiagnosticsDialog = false }
-        )
+        // OEM Bottom Sheet: Pick Default Music App
+        if (showMusicPickerSheet) {
+            MusicAppPickerSheet(
+                installedApps = installedApps,
+                selectedPackage = settings.defaultMusicPackage,
+                onSelect = { pkg ->
+                    onDefaultMusicChange(pkg)
+                    showMusicPickerSheet = false
+                },
+                onDismiss = { showMusicPickerSheet = false }
+            )
+        }
+
+        // OEM Bottom Sheet: Hidden Notification/Radio Diagnostics (long press on version)
+        if (showDiagnosticsSheet) {
+            DiagnosticsSheet(
+                entries = diagnosticLogs,
+                onClear = onClearDiagnostics,
+                onDismiss = { showDiagnosticsSheet = false }
+            )
+        }
     }
 }
 
 @Composable
-private fun SidebarItem(
+private fun SidebarNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -363,32 +436,40 @@ private fun SidebarItem(
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) cfg.surfaceElevatedColor else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, cfg.borderColor) else null,
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) cfg.surfaceElevatedColor.copy(alpha = 0.85f) else Color.Transparent)
+            .clickable(onClick = onClick)
     ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.5.dp)
+                    .height(48.dp)
+                    .background(theme.accent)
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 24.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) theme.accent else cfg.textSecondary,
-                modifier = Modifier.size(20.dp)
+                tint = if (selected) cfg.textPrimary else cfg.textTertiary,
+                modifier = Modifier.size(22.dp)
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = label,
                 color = if (selected) cfg.textPrimary else cfg.textSecondary,
                 fontFamily = theme.uiFont,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                fontSize = (15 * theme.scaleFactor).sp,
+                fontSize = (16 * theme.scaleFactor).coerceAtMost(20f).sp,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -406,46 +487,167 @@ private fun SidebarItem(
 }
 
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    val cfg = LocalLauncherTheme.current.config
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cfg.surfaceColor,
-        border = BorderStroke(1.dp, cfg.borderColor),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp)
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun CompactPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
+private fun PanelSection(
+    settings: LauncherSettings,
+    installedApps: List<AppInfo>,
+    onPrimaryCardSlotChange: (PrimaryCardSlot) -> Unit,
+    onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
+    onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit,
+    onClockFormatChange: (ClockFormat) -> Unit,
+    onClockAlignmentChange: (ClockAlignment) -> Unit,
+    onClockSizeChange: (ClockSize) -> Unit,
+    onOpenMusicPicker: () -> Unit,
+    onImportFallbackCoverClick: () -> Unit,
+    onRemoveFallbackCover: () -> Unit,
+    onFullscreenChange: (Boolean) -> Unit,
+    onSwapHomeSidesChange: (Boolean) -> Unit
 ) {
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) theme.accent.copy(alpha = 0.16f) else cfg.surfaceElevatedColor,
-        border = BorderStroke(1.dp, if (selected) theme.accent else cfg.borderColor)
+    val selectedMusicApp = remember(settings.defaultMusicPackage, installedApps) {
+        installedApps.firstOrNull { it.packageName == settings.defaultMusicPackage }
+    }
+
+    OemSettingRow(title = "Card Grande") {
+        OemSegmentedControl(
+            options = PrimaryCardSlot.entries,
+            selected = settings.primaryCardSlot,
+            labelProvider = { it.label },
+            onSelect = onPrimaryCardSlotChange
+        )
+    }
+
+    OemSettingRow(title = "Card Superior") {
+        OemSegmentedControl(
+            options = SecondaryTopSlot.entries,
+            selected = settings.secondaryTopSlot,
+            labelProvider = { it.label },
+            onSelect = onSecondaryTopSlotChange
+        )
+    }
+
+    OemSettingRow(title = "Card Inferior") {
+        OemSegmentedControl(
+            options = SecondaryBottomSlot.entries,
+            selected = settings.secondaryBottomSlot,
+            labelProvider = { it.label },
+            onSelect = onSecondaryBottomSlotChange
+        )
+    }
+
+    OemSettingRow(title = "Relógio") {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OemSegmentedControl(
+                options = ClockFormat.entries,
+                selected = settings.clockFormat,
+                labelProvider = { it.label },
+                onSelect = onClockFormatChange
+            )
+            OemSegmentedControl(
+                options = ClockAlignment.entries,
+                selected = settings.clockAlignment,
+                labelProvider = { if (it == ClockAlignment.LEFT) "Esquerda" else "Centro" },
+                onSelect = onClockAlignmentChange
+            )
+            OemSegmentedControl(
+                options = ClockSize.entries,
+                selected = settings.clockSize,
+                labelProvider = { if (it == ClockSize.EXTRA_LARGE) "Extra" else it.label },
+                onSelect = onClockSizeChange
+            )
+        }
+    }
+
+    OemSettingRow(
+        title = "App tocador padrão",
+        onClick = onOpenMusicPicker
     ) {
-        Text(
-            text = label,
-            color = if (selected) cfg.textPrimary else cfg.textSecondary,
-            fontFamily = theme.uiFont,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            fontSize = (14 * theme.scaleFactor).sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selectedMusicApp?.icon != null) {
+                AsyncImage(
+                    model = selectedMusicApp.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = selectedMusicApp?.label ?: "Automático",
+                color = cfg.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = cfg.textTertiary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+
+    OemSettingRow(title = "Capa padrão (sem foto)") {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val file = settings.customFallbackCoverPath?.let { File(it) }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            ) {
+                if (file != null && file.exists()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(file)
+                            .allowHardware(false)
+                            .allowRgb565(false)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    DefaultAlbumArt(accent = theme.accent, modifier = Modifier.fillMaxSize())
+                }
+            }
+            OutlinedButton(
+                onClick = onImportFallbackCoverClick,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cfg.borderColor),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text("Trocar", color = cfg.textPrimary, fontFamily = theme.uiFont, fontSize = 13.sp)
+            }
+            if (settings.customFallbackCoverPath != null) {
+                TextButton(onClick = onRemoveFallbackCover) {
+                    Text("Restaurar", color = Color(0xFFEF4444), fontFamily = theme.uiFont, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    OemSettingRow(title = "Modo Tela Cheia") {
+        Switch(
+            checked = settings.fullscreenMode,
+            onCheckedChange = onFullscreenChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
+        )
+    }
+
+    // Requested at the very end of the list with only the word "Inverter"
+    OemSettingRow(title = "Inverter", showDivider = false) {
+        Switch(
+            checked = settings.swapHomeSides,
+            onCheckedChange = onSwapHomeSidesChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
         )
     }
 }
@@ -456,49 +658,23 @@ private fun AppearanceSection(
     settings: LauncherSettings,
     onUseAlbumAccentChange: (Boolean) -> Unit,
     onFixedAccentChange: (Long) -> Unit,
+    onUseOemIconsChange: (Boolean) -> Unit,
     onFontPresetChange: (FontPreset) -> Unit,
     onImportFontClick: () -> Unit,
-    onReadingScaleChange: (ReadingScale) -> Unit,
-    onSwapHomeSidesChange: (Boolean) -> Unit,
-    onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
-    onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit,
-    onClockFormatChange: (ClockFormat) -> Unit,
-    onClockAlignmentChange: (ClockAlignment) -> Unit,
-    onClockSizeChange: (ClockSize) -> Unit,
-    onFullscreenChange: (Boolean) -> Unit
+    onReadingScaleChange: (ReadingScale) -> Unit
 ) {
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    SettingsCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Cor dinâmica pela capa do álbum",
-                color = cfg.textPrimary,
-                fontFamily = theme.uiFont,
-                fontSize = (16 * theme.scaleFactor).sp
-            )
-            Switch(
-                checked = settings.useAlbumAccentColor,
-                onCheckedChange = onUseAlbumAccentChange,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = theme.accent,
-                    checkedThumbColor = Color.White
-                )
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "Cor de reserva (usada quando não há música/capa)",
-            color = cfg.textTertiary,
-            fontFamily = theme.uiFont,
-            fontSize = (13 * theme.scaleFactor).sp
+    OemSettingRow(title = "Cor dinâmica pela capa do álbum") {
+        Switch(
+            checked = settings.useAlbumAccentColor,
+            onCheckedChange = onUseAlbumAccentChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
         )
-        Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    OemSettingRow(title = "Cor") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LauncherThemes.accentSwatches.forEach { hex ->
                 val isSelected = settings.fixedAccentColorHex == hex
@@ -520,201 +696,328 @@ private fun AppearanceSection(
         }
     }
 
-    // Layout da Tela Inicial (#3, #10, #11)
-    SettingsCard {
-        Text(
-            text = "Layout da Tela Inicial",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
+    OemSettingRow(
+        title = "Padronizar Ícones",
+        subtitle = "Ícones monocromáticos em Favoritos e na Gaveta"
+    ) {
+        Switch(
+            checked = settings.useOemIcons,
+            onCheckedChange = onUseOemIconsChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    }
+
+    OemSettingRow(title = "Tipografia") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = cfg.textSecondary, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Inverter lados (Esquerda ↔ Direita)",
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontSize = (14 * theme.scaleFactor).sp
-                )
+            val options = buildList {
+                add(FontPreset.OEM_CLEAN)
+                add(FontPreset.GEOMETRIC)
+                add(FontPreset.CONDENSED)
+                add(FontPreset.TECH)
+                if (settings.customFontPath != null) add(FontPreset.CUSTOM)
             }
-            Switch(
-                checked = settings.swapHomeSides,
-                onCheckedChange = onSwapHomeSidesChange,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = theme.accent,
-                    checkedThumbColor = Color.White
-                )
+            OemSegmentedControl(
+                options = options,
+                selected = settings.fontPreset,
+                labelProvider = { if (it == FontPreset.CUSTOM) "Custom" else it.label },
+                onSelect = onFontPresetChange
             )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text("Card Superior", color = cfg.textSecondary, fontFamily = theme.uiFont, fontSize = (13 * theme.scaleFactor).sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryTopSlot.entries.forEach { slot ->
-                CompactPill(
-                    label = slot.label,
-                    selected = settings.secondaryTopSlot == slot,
-                    onClick = { onSecondaryTopSlotChange(slot) }
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text("Card Inferior", color = cfg.textSecondary, fontFamily = theme.uiFont, fontSize = (13 * theme.scaleFactor).sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryBottomSlot.entries.forEach { slot ->
-                CompactPill(
-                    label = slot.label,
-                    selected = settings.secondaryBottomSlot == slot,
-                    onClick = { onSecondaryBottomSlotChange(slot) }
-                )
-            }
-        }
-    }
-
-    // Relógio (#2)
-    SettingsCard {
-        Text(
-            text = "Relógio",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ClockFormat.entries.forEach { fmt ->
-                CompactPill(
-                    label = fmt.label,
-                    selected = settings.clockFormat == fmt,
-                    onClick = { onClockFormatChange(fmt) }
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            ClockAlignment.entries.forEach { align ->
-                CompactPill(
-                    label = align.label,
-                    selected = settings.clockAlignment == align,
-                    onClick = { onClockAlignmentChange(align) }
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClockSize.entries.forEach { sz ->
-                CompactPill(
-                    label = sz.label,
-                    selected = settings.clockSize == sz,
-                    onClick = { onClockSizeChange(sz) }
-                )
-            }
-        }
-    }
-
-    SettingsCard {
-        Text(
-            text = "Tipografia",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                FontPreset.OEM_CLEAN,
-                FontPreset.GEOMETRIC,
-                FontPreset.CONDENSED,
-                FontPreset.TECH
-            ).forEach { preset ->
-                CompactPill(
-                    label = preset.label,
-                    selected = settings.fontPreset == preset,
-                    onClick = { onFontPresetChange(preset) }
-                )
-            }
-            if (settings.customFontPath != null) {
-                CompactPill(
-                    label = "Personalizada",
-                    selected = settings.fontPreset == FontPreset.CUSTOM,
-                    onClick = { onFontPresetChange(FontPreset.CUSTOM) }
-                )
-            }
             OutlinedButton(
                 onClick = onImportFontClick,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, cfg.borderColor),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier.height(38.dp)
             ) {
-                Text(
-                    text = "Importar fonte (.ttf / .otf)",
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontSize = (13 * theme.scaleFactor).sp
-                )
+                Text("Importar .ttf", color = cfg.textPrimary, fontFamily = theme.uiFont, fontSize = 13.sp)
             }
         }
     }
 
-    SettingsCard {
+    OemSettingRow(title = "Escala de leitura", showDivider = false) {
+        OemSegmentedControl(
+            options = ReadingScale.entries,
+            selected = settings.readingScale,
+            labelProvider = { it.label },
+            onSelect = onReadingScaleChange
+        )
+    }
+}
+
+@Composable
+private fun VehicleSection(
+    settings: LauncherSettings,
+    hasDndAccess: Boolean,
+    isFetchingHomeLocation: Boolean,
+    isFetchingWorkLocation: Boolean,
+    homeSavedFeedback: Boolean,
+    workSavedFeedback: Boolean,
+    onImportVehicleClick: () -> Unit,
+    onRemoveVehicleImage: () -> Unit,
+    onRestoreDefaultVehicleImage: () -> Unit,
+    onWelcomeEnabledChange: (Boolean) -> Unit,
+    onVehicleNameChange: (String) -> Unit,
+    onImportBrandLogoClick: () -> Unit,
+    onRemoveBrandLogo: () -> Unit,
+    onDefaultNavChange: (String) -> Unit,
+    onSaveHomeAddress: (String) -> Unit,
+    onSaveWorkAddress: (String) -> Unit,
+    onUseCurrentLocationHome: () -> Unit,
+    onUseCurrentLocationWork: () -> Unit,
+    onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
+    onOpenMapsNotificationSettings: () -> Unit
+) {
+    val theme = LocalLauncherTheme.current
+    val cfg = theme.config
+    val context = LocalContext.current
+
+    var vehicleNameText by remember(settings.vehicleName) { mutableStateOf(settings.vehicleName) }
+    var homeText by remember(settings.homeAddress) { mutableStateOf(settings.homeAddress) }
+    var workText by remember(settings.workAddress) { mutableStateOf(settings.workAddress) }
+
+    OemSettingRow(title = "Foto do veículo") {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Escala de leitura",
-                color = cfg.textPrimary,
-                fontFamily = theme.uiFont,
-                fontSize = (16 * theme.scaleFactor).sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadingScale.entries.forEach { scale ->
-                    CompactPill(
-                        label = scale.label,
-                        selected = settings.readingScale == scale,
-                        onClick = { onReadingScaleChange(scale) }
+            Box(
+                modifier = Modifier
+                    .width(96.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cfg.surfaceColor),
+                contentAlignment = Alignment.Center
+            ) {
+                val file = settings.vehicleImagePath?.let { File(it) }
+                when {
+                    file != null && file.exists() -> AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(file)
+                            .allowHardware(false)
+                            .allowRgb565(false)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(4.dp)
                     )
+                    !settings.hideDefaultVehicleImage -> Image(
+                        painter = painterResource(id = R.drawable.default_vehicle),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(4.dp)
+                    )
+                    else -> Icon(Icons.Outlined.DirectionsCar, contentDescription = null, tint = cfg.textTertiary)
+                }
+            }
+            OutlinedButton(
+                onClick = onImportVehicleClick,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cfg.borderColor),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text("Trocar PNG", color = cfg.textPrimary, fontFamily = theme.uiFont, fontSize = 13.sp)
+            }
+            if (settings.vehicleImagePath != null || !settings.hideDefaultVehicleImage) {
+                TextButton(onClick = onRemoveVehicleImage) {
+                    Text("Remover", color = Color(0xFFEF4444), fontFamily = theme.uiFont, fontSize = 13.sp)
+                }
+            } else {
+                TextButton(onClick = onRestoreDefaultVehicleImage) {
+                    Text("Restaurar", color = theme.accent, fontFamily = theme.uiFont, fontSize = 13.sp)
                 }
             }
         }
     }
 
-    SettingsCard {
+    OemSettingRow(
+        title = "Tela de boas-vindas",
+        subtitle = "Saudação, nome e foto ao ligar"
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedTextField(
+                value = vehicleNameText,
+                onValueChange = { vehicleNameText = it },
+                placeholder = { Text("Ex.: Onix LT", color = cfg.textTertiary, fontSize = 13.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = theme.accent,
+                    unfocusedBorderColor = cfg.borderColor,
+                    focusedTextColor = cfg.textPrimary,
+                    unfocusedTextColor = cfg.textPrimary
+                ),
+                modifier = Modifier.width(135.dp)
+            )
+            OutlinedButton(
+                onClick = { onVehicleNameChange(vehicleNameText) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cfg.borderColor),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text("Salvar", color = cfg.textPrimary, fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = if (settings.vehicleBrandLogoPath == null) onImportBrandLogoClick else onRemoveBrandLogo,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cfg.borderColor),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text(
+                    text = if (settings.vehicleBrandLogoPath == null) "Logo" else "Tirar logo",
+                    color = if (settings.vehicleBrandLogoPath == null) cfg.textPrimary else Color(0xFFEF4444),
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = settings.welcomeEnabled,
+                onCheckedChange = onWelcomeEnabledChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
+            )
+        }
+    }
+
+    OemSettingRow(title = "Navegação padrão") {
+        OemSegmentedControl(
+            options = listOf(LauncherSettings.MAPS_PACKAGE, LauncherSettings.WAZE_PACKAGE),
+            selected = settings.defaultNavPackage,
+            labelProvider = { if (it == LauncherSettings.WAZE_PACKAGE) "Waze" else "Google Maps" },
+            onSelect = onDefaultNavChange
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(
+            text = "Atalhos Casa e Trabalho",
+            color = cfg.textPrimary,
+            fontFamily = theme.uiFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = (16 * theme.scaleFactor).coerceAtMost(21f).sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        CompactAddressRow(
+            placeholder = "Casa (Ex.: Av. Paulista, 1000)",
+            value = homeText,
+            isFetching = isFetchingHomeLocation,
+            savedFeedback = homeSavedFeedback,
+            onValueChange = { homeText = it },
+            onSave = { onSaveHomeAddress(homeText) },
+            onUseCurrentLocation = onUseCurrentLocationHome
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        CompactAddressRow(
+            placeholder = "Trabalho (Ex.: Rua Augusta, 500)",
+            value = workText,
+            isFetching = isFetchingWorkLocation,
+            savedFeedback = workSavedFeedback,
+            onValueChange = { workText = it },
+            onSave = { onSaveWorkAddress(workText) },
+            onUseCurrentLocation = onUseCurrentLocationWork
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = cfg.borderColor.copy(alpha = 0.7f))
+    }
+
+    OemSettingRow(
+        title = "Modo Direção — bloquear pop-ups",
+        subtitle = if (hasDndAccess) {
+            "Oculta banners do Maps sem cortar som"
+        } else {
+            "Requer permissão Não Perturbe (toque para ativar)"
+        },
+        showDivider = false
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TextButton(onClick = onOpenMapsNotificationSettings) {
+                Text(
+                    text = "Notificações do Maps >",
+                    color = theme.accent,
+                    fontFamily = theme.uiFont,
+                    fontSize = 13.sp
+                )
+            }
+            Switch(
+                checked = settings.drivingModeBlockPopups,
+                onCheckedChange = onDrivingModeBlockPopupsChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = theme.accent, checkedThumbColor = Color.White)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactAddressRow(
+    placeholder: String,
+    value: String,
+    isFetching: Boolean,
+    savedFeedback: Boolean,
+    onValueChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onUseCurrentLocation: () -> Unit
+) {
+    val theme = LocalLauncherTheme.current
+    val cfg = theme.config
+    val green = Color(0xFF10B981)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(placeholder, color = cfg.textTertiary, fontSize = 13.sp) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = theme.accent,
+                unfocusedBorderColor = cfg.borderColor,
+                focusedTextColor = cfg.textPrimary,
+                unfocusedTextColor = cfg.textPrimary
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedButton(
+            onClick = onSave,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, if (savedFeedback) green else cfg.borderColor),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (savedFeedback) green.copy(alpha = 0.14f) else Color.Transparent
+            ),
+            modifier = Modifier.height(48.dp)
         ) {
             Text(
-                text = "Modo Tela Cheia",
-                color = cfg.textPrimary,
+                text = if (savedFeedback) "Salvo ✓" else "Salvar",
+                color = if (savedFeedback) green else cfg.textPrimary,
                 fontFamily = theme.uiFont,
-                fontSize = (16 * theme.scaleFactor).sp
+                fontSize = 13.sp
             )
-            Switch(
-                checked = settings.fullscreenMode,
-                onCheckedChange = onFullscreenChange,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = theme.accent,
-                    checkedThumbColor = Color.White
-                )
-            )
+        }
+        OutlinedButton(
+            onClick = onUseCurrentLocation,
+            enabled = !isFetching,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, cfg.borderColor),
+            modifier = Modifier.height(48.dp)
+        ) {
+            if (isFetching) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = theme.accent)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Obtendo...", color = cfg.textPrimary, fontSize = 13.sp)
+            } else {
+                Icon(Icons.Outlined.GpsFixed, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Local atual", color = cfg.textPrimary, fontSize = 13.sp)
+            }
         }
     }
 }
@@ -733,13 +1036,13 @@ private fun ThemesSection(
         val isSelected = selectedThemeId == item.id
         Surface(
             onClick = { onSelectTheme(item.id) },
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cfg.surfaceColor,
             border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) theme.accent else cfg.borderColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -749,40 +1052,49 @@ private fun ThemesSection(
                         color = cfg.textPrimary,
                         fontFamily = theme.uiFont,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = (17 * theme.scaleFactor).sp
+                        fontSize = (18 * theme.scaleFactor).coerceAtMost(24f).sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = item.description,
                         color = cfg.textSecondary,
                         fontFamily = theme.uiFont,
-                        fontSize = (14 * theme.scaleFactor).sp
+                        fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "${settings.themeColorMode.label} • ${settings.homeDisplayMode.label}",
                         color = theme.accent,
                         fontFamily = theme.uiFont,
                         fontWeight = FontWeight.Medium,
-                        fontSize = (12 * theme.scaleFactor).sp
+                        fontSize = 13.sp
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    CompactPill(
-                        label = if (isSelected) "Ativo" else "Usar",
-                        selected = isSelected,
-                        onClick = { onSelectTheme(item.id) }
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = theme.accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, theme.accent)
+                    ) {
+                        Text(
+                            text = if (isSelected) "Ativo" else "Usar",
+                            color = cfg.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
                     Surface(
                         onClick = onOpenOemThemeConfig,
                         shape = CircleShape,
                         color = cfg.surfaceElevatedColor,
                         border = BorderStroke(1.dp, cfg.borderColor),
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -798,21 +1110,40 @@ private fun ThemesSection(
         }
     }
 
-    SettingsCard {
-        Text(
-            text = "Mais temas em breve",
-            color = cfg.textSecondary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (15 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "A arquitetura de cores, bordas e tipografia já está desacoplada para receber novos temas.",
-            color = cfg.textTertiary,
-            fontFamily = theme.uiFont,
-            fontSize = (13 * theme.scaleFactor).sp
-        )
+    Spacer(modifier = Modifier.height(16.dp))
+
+    val dashColor = cfg.borderColor
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = dashColor,
+                    cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f))
+                )
+            }
+            .padding(26.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "Mais temas em breve",
+                color = cfg.textSecondary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Novos temas e layouts poderão ser adicionados sem alterar suas configurações.",
+                color = cfg.textTertiary,
+                fontFamily = theme.uiFont,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -825,433 +1156,219 @@ private fun OemThemeConfigSection(
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    SettingsCard {
-        Text(
-            text = "Modo de cor",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
+    OemSettingRow(title = "Modo de cor") {
+        OemSegmentedControl(
+            options = ThemeColorMode.entries,
+            selected = settings.themeColorMode,
+            labelProvider = { it.label },
+            onSelect = onThemeColorModeChange
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemeColorMode.entries.forEach { mode ->
-                CompactPill(
-                    label = mode.label,
-                    selected = settings.themeColorMode == mode,
-                    onClick = { onThemeColorModeChange(mode) }
+    }
+
+    Spacer(modifier = Modifier.height(18.dp))
+    Text(
+        text = "TELA INICIAL",
+        color = cfg.textTertiary,
+        fontFamily = theme.uiFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
+
+    HomeDisplayMode.entries.forEachIndexed { index, mode ->
+        val isSelected = settings.homeDisplayMode == mode
+        OemSettingRow(
+            title = mode.label,
+            subtitle = mode.description,
+            showDivider = index < HomeDisplayMode.entries.lastIndex,
+            onClick = { onHomeDisplayModeChange(mode) }
+        ) {
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
     }
+}
 
-    SettingsCard {
-        Text(
-            text = "Tela Inicial",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InfoSection(
+    onSendBugReportEmail: () -> Unit,
+    onOpenHiddenDiagnostics: () -> Unit
+) {
+    val theme = LocalLauncherTheme.current
+    val cfg = theme.config
+
+    val guides = remember {
+        listOf(
+            "Como ativar música e rádio nativo" to "Em Configurações → Painel → App tocador padrão, escolha seu player principal. Se a central usar Rádio FM nativo, mantenha o Acesso a Notificações ativado para captar as informações automaticamente.",
+            "Como remover pop-ups do Google Maps" to "Em Configurações → Veículo, ative 'Modo Direção — bloquear pop-ups' (oculta banners sem cortar o som) ou toque em 'Notificações do Maps >' para desligar os pop-ups direto no app do Maps.",
+            "Preparar foto PNG sem fundo do veículo" to "Use uma imagem PNG em ângulo 3/4 com fundo transparente ou sólido uniforme. O launcher remove automaticamente fundos sólidos chapados nas bordas ao importar.",
+            "Definir como Launcher Padrão" to "Abra Configurações do sistema → Apps padrão → App de início e selecione 'Car Launcher' para que ele abra automaticamente ao ligar a multimídia."
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Escolha se deseja o painel completo ou uma visualização focada em tela cheia.",
-            color = cfg.textTertiary,
-            fontFamily = theme.uiFont,
-            fontSize = (13 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeDisplayMode.entries.forEach { mode ->
-                val isSelected = settings.homeDisplayMode == mode
-                Surface(
-                    onClick = { onHomeDisplayModeChange(mode) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) theme.accent.copy(alpha = 0.14f) else cfg.surfaceElevatedColor,
-                    border = BorderStroke(1.dp, if (isSelected) theme.accent else cfg.borderColor),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+    }
+    var expandedGuideIndex by remember { mutableStateOf<Int?>(null) }
+
+    // Separate box for Quick Guide (as explicitly requested by user)
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cfg.surfaceColor,
+        border = BorderStroke(1.dp, cfg.borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Text(
+                text = "GUIA RÁPIDO",
+                color = cfg.textTertiary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            guides.forEachIndexed { index, (title, body) ->
+                val expanded = expandedGuideIndex == index
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedGuideIndex = if (expanded) null else index }
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = mode.label,
-                                color = cfg.textPrimary,
-                                fontFamily = theme.uiFont,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                fontSize = (15 * theme.scaleFactor).sp
-                            )
-                            Text(
-                                text = mode.description,
-                                color = cfg.textSecondary,
-                                fontFamily = theme.uiFont,
-                                fontSize = (12 * theme.scaleFactor).sp
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = theme.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Text(
+                            text = title,
+                            color = cfg.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = cfg.textSecondary
+                        )
+                    }
+                    AnimatedVisibility(visible = expanded) {
+                        Text(
+                            text = body,
+                            color = cfg.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                    }
+                    if (index < guides.lastIndex) {
+                        HorizontalDivider(thickness = 0.5.dp, color = cfg.borderColor.copy(alpha = 0.7f))
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun NavigationVehicleSection(
-    settings: LauncherSettings,
-    isFetchingHomeLocation: Boolean,
-    isFetchingWorkLocation: Boolean,
-    homeSavedFeedback: Boolean,
-    workSavedFeedback: Boolean,
-    onDefaultNavChange: (String) -> Unit,
-    onSaveHomeAddress: (String) -> Unit,
-    onSaveWorkAddress: (String) -> Unit,
-    onUseCurrentLocationHome: () -> Unit,
-    onUseCurrentLocationWork: () -> Unit,
-    onImportVehicleClick: () -> Unit,
-    onRemoveVehicleImage: () -> Unit,
-    onOpenDiagnostics: () -> Unit
-) {
-    val theme = LocalLauncherTheme.current
-    val cfg = theme.config
+    Spacer(modifier = Modifier.height(16.dp))
 
-    var homeText by remember(settings.homeAddress) { mutableStateOf(settings.homeAddress) }
-    var workText by remember(settings.workAddress) { mutableStateOf(settings.workAddress) }
-
-    SettingsCard {
-        Text(
-            text = "App de navegação padrão",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CompactPill(
-                label = "Google Maps",
-                selected = settings.defaultNavPackage == LauncherSettings.MAPS_PACKAGE,
-                onClick = { onDefaultNavChange(LauncherSettings.MAPS_PACKAGE) }
-            )
-            CompactPill(
-                label = "Waze",
-                selected = settings.defaultNavPackage == LauncherSettings.WAZE_PACKAGE,
-                onClick = { onDefaultNavChange(LauncherSettings.WAZE_PACKAGE) }
-            )
-        }
-    }
-
-    SettingsCard {
-        AddressEditorRow(
-            title = "Endereço Casa",
-            placeholder = "Ex.: Av. Paulista, 1000",
-            value = homeText,
-            isFetching = isFetchingHomeLocation,
-            savedFeedback = homeSavedFeedback,
-            onValueChange = { homeText = it },
-            onSave = { onSaveHomeAddress(homeText) },
-            onUseCurrentLocation = onUseCurrentLocationHome
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        AddressEditorRow(
-            title = "Endereço Trabalho",
-            placeholder = "Ex.: Rua Augusta, 500",
-            value = workText,
-            isFetching = isFetchingWorkLocation,
-            savedFeedback = workSavedFeedback,
-            onValueChange = { workText = it },
-            onSave = { onSaveWorkAddress(workText) },
-            onUseCurrentLocation = onUseCurrentLocationWork
-        )
-    }
-
-    SettingsCard {
-        Text(
-            text = "Imagem do Veículo (.png sem fundo)",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+    // Separate Donation box
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cfg.surfaceColor,
+        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
+            modifier = Modifier.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(68.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(cfg.surfaceElevatedColor),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                val file = settings.vehicleImagePath?.let { File(it) }
-                if (file != null && file.exists()) {
-                    val context = LocalContext.current
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(file)
-                            .allowHardware(false)
-                            .allowRgb565(false)
-                            .build(),
-                        contentDescription = "Preview do veículo",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(6.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.DirectionsCar,
-                        contentDescription = null,
-                        tint = cfg.textTertiary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onImportVehicleClick,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, cfg.borderColor),
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Text("Trocar imagem", color = cfg.textPrimary, fontFamily = theme.uiFont)
-                }
-                if (settings.vehicleImagePath != null) {
-                    TextButton(onClick = onRemoveVehicleImage) {
-                        Text("Remover", color = Color(0xFFEF4444), fontFamily = theme.uiFont)
-                    }
-                }
-            }
-        }
-    }
-
-    SettingsCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.BugReport, contentDescription = null, tint = cfg.textSecondary, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(10.dp))
+                Icon(
+                    imageVector = Icons.Outlined.FavoriteBorder,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
-                        text = "Diagnóstico de Notificações e Rádio",
+                        text = "Apoiar o desenvolvimento",
                         color = cfg.textPrimary,
                         fontFamily = theme.uiFont,
-                        fontSize = (15 * theme.scaleFactor).sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Ver extras reais de Maps, Waze, música e Rádio FM",
-                        color = cfg.textTertiary,
+                        text = "Ajude a manter o launcher gratuito e em evolução.",
+                        color = cfg.textSecondary,
                         fontFamily = theme.uiFont,
-                        fontSize = (12 * theme.scaleFactor).sp
+                        fontSize = 13.sp
                     )
                 }
             }
-            OutlinedButton(
-                onClick = onOpenDiagnostics,
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, cfg.borderColor),
-                modifier = Modifier.height(38.dp)
+                color = cfg.surfaceElevatedColor,
+                border = BorderStroke(1.dp, cfg.borderColor)
             ) {
-                Text("Abrir", color = cfg.textPrimary, fontFamily = theme.uiFont)
+                Text(
+                    text = "Pix / Link em breve",
+                    color = cfg.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
             }
         }
     }
-}
 
-@Composable
-private fun AddressEditorRow(
-    title: String,
-    placeholder: String,
-    value: String,
-    isFetching: Boolean,
-    savedFeedback: Boolean,
-    onValueChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onUseCurrentLocation: () -> Unit
-) {
-    val theme = LocalLauncherTheme.current
-    val cfg = theme.config
-    val green = Color(0xFF10B981)
+    Spacer(modifier = Modifier.height(16.dp))
 
-    Text(
-        text = title,
-        color = cfg.textPrimary,
-        fontFamily = theme.uiFont,
-        fontWeight = FontWeight.Medium,
-        fontSize = (15 * theme.scaleFactor).sp
-    )
-    Spacer(modifier = Modifier.height(8.dp))
+    // System / Version + Report Bug via Email
     Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text(placeholder, color = cfg.textTertiary) },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = theme.accent,
-                unfocusedBorderColor = cfg.borderColor,
-                focusedTextColor = cfg.textPrimary,
-                unfocusedTextColor = cfg.textPrimary
-            ),
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedButton(
-            onClick = onSave,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, if (savedFeedback) green else cfg.borderColor),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (savedFeedback) green.copy(alpha = 0.14f) else Color.Transparent
-            ),
-            modifier = Modifier.height(48.dp)
-        ) {
-            Text(
-                text = if (savedFeedback) "Salvo ✓" else "Salvar",
-                color = if (savedFeedback) green else cfg.textPrimary,
-                fontFamily = theme.uiFont
+        Text(
+            text = "Versão 1.1.0",
+            color = cfg.textSecondary,
+            fontFamily = theme.uiFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+            modifier = Modifier.combinedClickable(
+                onClick = {},
+                onLongClick = onOpenHiddenDiagnostics
             )
-        }
+        )
+
         OutlinedButton(
-            onClick = onUseCurrentLocation,
-            enabled = !isFetching,
+            onClick = onSendBugReportEmail,
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, cfg.borderColor),
-            modifier = Modifier.height(48.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            if (isFetching) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = theme.accent
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Obtendo...", color = cfg.textPrimary, fontFamily = theme.uiFont)
-            } else {
-                Icon(Icons.Outlined.GpsFixed, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Local atual", color = cfg.textPrimary, fontFamily = theme.uiFont)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MusicSection(
-    installedApps: List<AppInfo>,
-    selectedPackage: String?,
-    customFallbackCoverPath: String?,
-    onSelectPackage: (String?) -> Unit,
-    onImportFallbackCoverClick: () -> Unit,
-    onRemoveFallbackCover: () -> Unit
-) {
-    val theme = LocalLauncherTheme.current
-    val cfg = theme.config
-
-    SettingsCard {
-        Text(
-            text = "App tocador padrão",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Priorizado na tela principal para puxar capa, música e controles (Spotify, player nativo ou rádio).",
-            color = cfg.textTertiary,
-            fontFamily = theme.uiFont,
-            fontSize = (13 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CompactPill(
-                label = "Automático",
-                selected = selectedPackage == null,
-                onClick = { onSelectPackage(null) }
+            Icon(Icons.Outlined.Email, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Reportar bug / Feedback",
+                color = cfg.textPrimary,
+                fontFamily = theme.uiFont,
+                fontSize = 14.sp
             )
-            installedApps.forEach { app ->
-                CompactPill(
-                    label = app.label,
-                    selected = selectedPackage == app.packageName,
-                    onClick = { onSelectPackage(app.packageName) }
-                )
-            }
-        }
-    }
-
-    SettingsCard {
-        Text(
-            text = "Capa padrão (quando a música não tem foto)",
-            color = cfg.textPrimary,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = (16 * theme.scaleFactor).sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            val file = customFallbackCoverPath?.let { File(it) }
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(14.dp))
-            ) {
-                if (file != null && file.exists()) {
-                    val context = LocalContext.current
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(file)
-                            .allowHardware(false)
-                            .allowRgb565(false)
-                            .build(),
-                        contentDescription = "Capa padrão personalizada",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    DefaultAlbumArt(accent = theme.accent, modifier = Modifier.fillMaxSize())
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onImportFallbackCoverClick,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, cfg.borderColor),
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Text("Escolher imagem", color = cfg.textPrimary, fontFamily = theme.uiFont)
-                }
-                if (customFallbackCoverPath != null) {
-                    TextButton(onClick = onRemoveFallbackCover) {
-                        Text("Restaurar padrão", color = Color(0xFFEF4444), fontFamily = theme.uiFont)
-                    }
-                }
-            }
         }
     }
 }
@@ -1263,83 +1380,131 @@ private fun PermissionsSection(
     onRequestLocationPermission: () -> Unit,
     onRequestDefaultLauncher: () -> Unit
 ) {
-    PermissionRow(
+    PermissionItemRow(
         title = "Acesso a Notificações",
         subtitle = "Lê rotas do Google Maps/Waze e controla a música.",
         granted = permissions.hasNotificationAccess,
         actionLabel = "Permitir",
         onClick = onRequestNotificationAccess
     )
-    PermissionRow(
+    PermissionItemRow(
         title = "Localização (GPS)",
         subtitle = "Exibe o velocímetro em tempo real.",
         granted = permissions.hasLocationPermission,
         actionLabel = "Permitir",
         onClick = onRequestLocationPermission
     )
-    PermissionRow(
+    PermissionItemRow(
         title = "Launcher Padrão",
         subtitle = "Define este app como tela inicial do sistema.",
         granted = permissions.isDefaultLauncher,
         actionLabel = "Definir",
+        showDivider = false,
         onClick = onRequestDefaultLauncher
     )
 }
 
 @Composable
-private fun PermissionRow(
+private fun PermissionItemRow(
     title: String,
     subtitle: String,
     granted: Boolean,
     actionLabel: String,
+    showDivider: Boolean = true,
     onClick: () -> Unit
 ) {
     val theme = LocalLauncherTheme.current
-    val cfg = theme.config
     val green = Color(0xFF10B981)
 
-    SettingsCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (16 * theme.scaleFactor).sp
-                )
-                Text(
-                    text = subtitle,
-                    color = cfg.textSecondary,
-                    fontFamily = theme.uiFont,
-                    fontSize = (13 * theme.scaleFactor).sp
-                )
+    OemSettingRow(title = title, subtitle = subtitle, showDivider = showDivider) {
+        if (granted) {
+            Text(
+                text = "Permitido ✓",
+                color = green,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp
+            )
+        } else {
+            Button(
+                onClick = onClick,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = Color.White),
+                modifier = Modifier.height(38.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+            ) {
+                Text(actionLabel, fontFamily = theme.uiFont, fontSize = 13.sp)
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            if (granted) {
-                Text(
-                    text = "Permitido ✓",
-                    color = green,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (14 * theme.scaleFactor).sp
-                )
-            } else {
-                Button(
-                    onClick = onClick,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = theme.accent,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.height(38.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+        }
+    }
+}
+
+@Composable
+private fun MusicAppPickerSheet(
+    installedApps: List<AppInfo>,
+    selectedPackage: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalLauncherTheme.current
+    val cfg = theme.config
+
+    OemBottomSheetPanel(
+        title = "Escolher app tocador padrão",
+        onDismiss = onDismiss
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(null) }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(actionLabel, fontFamily = theme.uiFont, fontSize = (13 * theme.scaleFactor).sp)
+                    Text("Automático", color = cfg.textPrimary, fontFamily = theme.uiFont, fontSize = 16.sp)
+                    if (selectedPackage == null) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = theme.accent)
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = cfg.borderColor.copy(alpha = 0.6f))
+            }
+            items(installedApps, key = { it.componentName }) { app ->
+                val isSelected = selectedPackage == app.packageName
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(app.packageName) }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (app.icon != null) {
+                            AsyncImage(
+                                model = app.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                        }
+                        Text(
+                            text = app.label,
+                            color = cfg.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (isSelected) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = theme.accent)
+                    }
                 }
             }
         }
@@ -1347,7 +1512,7 @@ private fun PermissionRow(
 }
 
 @Composable
-private fun DiagnosticsDialog(
+private fun DiagnosticsSheet(
     entries: List<NotificationDiagnosticEntry>,
     onClear: () -> Unit,
     onDismiss: () -> Unit
@@ -1355,67 +1520,59 @@ private fun DiagnosticsDialog(
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = cfg.surfaceElevatedColor,
-        title = {
+    OemBottomSheetPanel(
+        title = "Diagnóstico (${entries.size})",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                if (entries.isNotEmpty()) {
+                    TextButton(onClick = onClear) {
+                        Text("Limpar", color = Color(0xFFEF4444))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent)
+                }
+            }
+        }
+    ) {
+        if (entries.isEmpty()) {
             Text(
-                text = "Diagnóstico (${entries.size})",
-                color = cfg.textPrimary,
-                fontFamily = theme.uiFont
+                text = "Nenhum evento capturado ainda.",
+                color = cfg.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 14.sp
             )
-        },
-        text = {
-            if (entries.isEmpty()) {
-                Text(
-                    text = "Nenhum evento capturado ainda.\nAbra o Maps/Waze, toque música ou ligue o Rádio FM com o Acesso a Notificações ativado.",
-                    color = cfg.textSecondary,
-                    fontFamily = theme.uiFont,
-                    fontSize = 13.sp
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(entries) { entry ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = cfg.surfaceColor,
-                            border = BorderStroke(1.dp, cfg.borderColor),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = "${entry.timestamp} • ${entry.packageName} (ongoing=${entry.isOngoing}, cat=${entry.category})",
-                                    color = theme.accent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text("title: ${entry.title}", color = cfg.textPrimary, fontSize = 12.sp)
-                                Text("text: ${entry.text}", color = cfg.textPrimary, fontSize = 12.sp)
-                                Text("subText: ${entry.subText}", color = cfg.textSecondary, fontSize = 12.sp)
-                                Text("bigText: ${entry.bigText} | icon=${entry.hasLargeIcon}", color = cfg.textSecondary, fontSize = 11.sp)
-                                Text("keys: ${entry.extraKeys}", color = cfg.textTertiary, fontSize = 10.sp)
-                            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(entries) { entry ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cfg.surfaceColor,
+                        border = BorderStroke(1.dp, cfg.borderColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "${entry.timestamp} • ${entry.packageName}",
+                                color = theme.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text("title=${entry.title} | text=${entry.text}", color = cfg.textPrimary, fontSize = 12.sp)
+                            Text("keys=${entry.extraKeys}", color = cfg.textTertiary, fontSize = 10.sp)
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Fechar", color = theme.accent)
-            }
-        },
-        dismissButton = {
-            if (entries.isNotEmpty()) {
-                TextButton(onClick = onClear) {
-                    Text("Limpar", color = Color(0xFFEF4444))
-                }
-            }
         }
-    )
+    }
 }

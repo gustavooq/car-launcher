@@ -14,6 +14,7 @@ import com.carlauncher.minimal.data.model.HomeDisplayMode
 import com.carlauncher.minimal.data.model.LauncherSettings
 import com.carlauncher.minimal.data.model.MediaState
 import com.carlauncher.minimal.data.model.NavigationState
+import com.carlauncher.minimal.data.model.PrimaryCardSlot
 import com.carlauncher.minimal.data.model.SecondaryBottomSlot
 import com.carlauncher.minimal.data.model.SecondaryTopSlot
 import com.carlauncher.minimal.service.system.SystemStatus
@@ -50,6 +51,7 @@ fun DashboardPage(
             mediaState = mediaState,
             idleApp = idleMusicApp,
             useDynamicLighting = settings.useAlbumAccentColor,
+            useOemIcons = settings.useOemIcons,
             customFallbackCoverPath = settings.customFallbackCoverPath,
             onTogglePlayPause = onTogglePlayPause,
             onPrevious = onPrevious,
@@ -62,6 +64,7 @@ fun DashboardPage(
         HomeDisplayMode.GPS_ONLY -> NavigationCard(
             state = navigationState,
             vehicleImagePath = settings.vehicleImagePath,
+            hideDefaultVehicleImage = settings.hideDefaultVehicleImage,
             onOpenActiveNav = onOpenActiveNav,
             onHomeClick = onHomeClick,
             onWorkClick = onWorkClick,
@@ -80,16 +83,37 @@ fun DashboardPage(
         )
         HomeDisplayMode.DEFAULT -> {
             val primaryColumn: @Composable (Modifier) -> Unit = { mod ->
-                NavigationCard(
-                    state = navigationState,
-                    vehicleImagePath = settings.vehicleImagePath,
-                    suppressSpeedometer = settings.secondaryTopSlot == SecondaryTopSlot.SPEEDOMETER,
-                    onOpenActiveNav = onOpenActiveNav,
-                    onHomeClick = onHomeClick,
-                    onWorkClick = onWorkClick,
-                    onOpenMapClick = onOpenMapClick,
-                    modifier = mod
-                )
+                when (settings.primaryCardSlot) {
+                    PrimaryCardSlot.GPS_VEHICLE -> NavigationCard(
+                        state = navigationState,
+                        vehicleImagePath = settings.vehicleImagePath,
+                        hideDefaultVehicleImage = settings.hideDefaultVehicleImage,
+                        suppressSpeedometer = settings.secondaryTopSlot == SecondaryTopSlot.SPEEDOMETER,
+                        onOpenActiveNav = onOpenActiveNav,
+                        onHomeClick = onHomeClick,
+                        onWorkClick = onWorkClick,
+                        onOpenMapClick = onOpenMapClick,
+                        modifier = mod
+                    )
+                    PrimaryCardSlot.PLAYER -> MediaCard(
+                        mediaState = mediaState,
+                        idleApp = idleMusicApp,
+                        useDynamicLighting = settings.useAlbumAccentColor,
+                        useOemIcons = settings.useOemIcons,
+                        customFallbackCoverPath = settings.customFallbackCoverPath,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
+                        onNext = onNext,
+                        onOpenMusicApp = onOpenMusicApp,
+                        onPlayIdleApp = onPlayIdleApp,
+                        modifier = mod
+                    )
+                    PrimaryCardSlot.CLOCK -> FullscreenClockCard(
+                        systemStatus = systemStatus,
+                        clockFormat = settings.clockFormat,
+                        modifier = mod
+                    )
+                }
             }
 
             val secondaryColumn: @Composable (Modifier) -> Unit = { mod ->
@@ -107,6 +131,7 @@ fun DashboardPage(
                             mediaState = mediaState,
                             idleApp = idleMusicApp,
                             useDynamicLighting = settings.useAlbumAccentColor,
+                            useOemIcons = settings.useOemIcons,
                             customFallbackCoverPath = settings.customFallbackCoverPath,
                             onTogglePlayPause = onTogglePlayPause,
                             onPrevious = onPrevious,

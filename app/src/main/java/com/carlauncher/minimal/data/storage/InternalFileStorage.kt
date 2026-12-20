@@ -89,6 +89,38 @@ class InternalFileStorage(private val context: Context) {
         }
     }
 
+    suspend fun importBrandLogoImage(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, options)
+            } ?: return@withContext null
+
+            val processed = VehicleImageProcessor.processBitmap(decoded)
+            if (decoded !== processed) decoded.recycle()
+
+            removeBrandLogoImage()
+
+            val dest = File(context.filesDir, "${BRAND_LOGO_PREFIX}${System.currentTimeMillis()}.png")
+            dest.outputStream().use { out ->
+                processed.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            processed.recycle()
+
+            if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
+        }.getOrNull()
+    }
+
+    fun removeBrandLogoImage() {
+        context.filesDir.listFiles()?.forEach { file ->
+            if (file.name.startsWith(BRAND_LOGO_PREFIX)) {
+                file.delete()
+            }
+        }
+    }
+
     suspend fun importCustomFont(uri: Uri): String? = withContext(Dispatchers.IO) {
         val target = copyUriToInternalFile(uri, CUSTOM_FONT_FILE) ?: return@withContext null
         // Validate the copied file is a readable Typeface
@@ -122,6 +154,7 @@ class InternalFileStorage(private val context: Context) {
 
     companion object {
         private const val VEHICLE_IMAGE_PREFIX = "vehicle_image"
+        private const val BRAND_LOGO_PREFIX = "brand_logo"
         private const val FALLBACK_COVER_PREFIX = "fallback_cover"
         private const val CUSTOM_FONT_FILE = "custom_font.ttf"
     }

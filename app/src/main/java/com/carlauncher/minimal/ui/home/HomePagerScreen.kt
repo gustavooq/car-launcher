@@ -92,6 +92,7 @@ fun HomePagerScreen(
                 )
                 else -> FavoritesPage(
                     systemStatus = systemStatus,
+                    useOemIcons = settings.useOemIcons,
                     hasMissingPermission = hasMissingPermission,
                     favoriteSlots = settings.favoriteApps,
                     installedApps = installedApps,

@@ -3,14 +3,23 @@ package com.carlauncher.minimal
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,25 +27,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlauncher.minimal.data.model.ThemeColorMode
+import com.carlauncher.minimal.ui.components.OemToastBanner
 import com.carlauncher.minimal.ui.drawer.AppDrawerScreen
 import com.carlauncher.minimal.ui.home.HomePagerScreen
 import com.carlauncher.minimal.ui.onboarding.OnboardingScreen
 import com.carlauncher.minimal.ui.settings.SettingsScreen
 import com.carlauncher.minimal.ui.theme.CarLauncherTheme
+import com.carlauncher.minimal.ui.welcome.WelcomeSplashOverlay
 import com.carlauncher.minimal.viewmodel.LauncherViewModel
 import com.carlauncher.minimal.viewmodel.SettingsTab
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 private sealed interface ScreenRoute {
     data object Home : ScreenRoute
     data class Drawer(val selectingSlot: Int? = null) : ScreenRoute
-    data class Settings(val initialTab: SettingsTab = SettingsTab.APPEARANCE) : ScreenRoute
+    data class Settings(val initialTab: SettingsTab = SettingsTab.PANEL) : ScreenRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +71,7 @@ class MainActivity : ComponentActivity() {
             val systemStatus by viewModel.systemStatus.collectAsStateWithLifecycle()
             val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
             val permissions by viewModel.permissions.collectAsStateWithLifecycle()
+            val hasDndAccess by viewModel.hasDndAccess.collectAsStateWithLifecycle()
             val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
             val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
             val isFetchingHomeLocation by viewModel.isFetchingHomeLocation.collectAsStateWithLifecycle()
@@ -78,11 +92,16 @@ class MainActivity : ComponentActivity() {
                 applySystemBars(fullscreen = settings.fullscreenMode, isDark = isDark)
             }
 
+            // Auto-dismiss OEM toast banner after 2.6s
             LaunchedEffect(toastMessage) {
-                val msg = toastMessage ?: return@LaunchedEffect
-                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
-                viewModel.clearToast()
+                if (toastMessage != null) {
+                    delay(2600L)
+                    viewModel.clearToast()
+                }
             }
+
+            // Cold-start Welcome splash (shown once per process launch)
+            var splashDismissed by remember { mutableStateOf(false) }
 
             val locationLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -148,125 +167,173 @@ class MainActivity : ComponentActivity() {
                 customFontPath = settings.customFontPath,
                 readingScale = settings.readingScale
             ) {
-                if (!settings.onboardingCompleted) {
-                    OnboardingScreen(
-                        permissions = permissions,
-                        onRequestNotificationAccess = viewModel::openNotificationListenerSettings,
-                        onRequestLocationPermission = requestLocation,
-                        onRequestDefaultLauncher = viewModel::openHomeSettings,
-                        onFinish = viewModel::completeOnboarding
-                    )
-                } else {
-                    when (val route = currentRoute) {
-                        ScreenRoute.Home -> HomePagerScreen(
-                            pagerState = pagerState,
-                            settings = settings,
-                            navigationState = navigationState,
-                            mediaState = mediaState,
-                            idleMusicApp = idleMusicApp,
-                            systemStatus = systemStatus,
-                            hasMissingPermission = permissions.hasAnyMissing,
-                            installedApps = installedApps,
-                            onOpenActiveNav = viewModel::openActiveNavApp,
-                            onHomeClick = {
-                                viewModel.navigateHome(
-                                    onMissingAddress = {
-                                        currentRoute = ScreenRoute.Settings(SettingsTab.NAVIGATION_VEHICLE)
-                                    }
-                                )
-                            },
-                            onWorkClick = {
-                                viewModel.navigateWork(
-                                    onMissingAddress = {
-                                        currentRoute = ScreenRoute.Settings(SettingsTab.NAVIGATION_VEHICLE)
-                                    }
-                                )
-                            },
-                            onOpenMapClick = viewModel::openDefaultMap,
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onPrevious = viewModel::skipToPrevious,
-                            onNext = viewModel::skipToNext,
-                            onOpenMusicApp = viewModel::openCurrentMusicApp,
-                            onPlayIdleApp = viewModel::playIdleMusicApp,
-                            onLaunchApp = viewModel::launchApp,
-                            onPickFavoriteSlot = { slot ->
-                                currentRoute = ScreenRoute.Drawer(selectingSlot = slot)
-                            },
-                            onRemoveFavoriteSlot = { slot ->
-                                viewModel.setFavoriteSlot(slot, null)
-                            },
-                            onOpenDrawer = {
-                                currentRoute = ScreenRoute.Drawer(selectingSlot = null)
-                            },
-                            onOpenSettings = {
-                                currentRoute = ScreenRoute.Settings(SettingsTab.APPEARANCE)
-                            }
-                        )
-
-                        is ScreenRoute.Drawer -> AppDrawerScreen(
-                            allApps = installedApps,
-                            hiddenApps = settings.hiddenApps,
-                            customOrder = settings.drawerCustomOrder,
-                            iconSize = settings.drawerIconSize,
-                            isSelectionMode = route.selectingSlot != null,
-                            onSelectApp = { app ->
-                                val slot = route.selectingSlot
-                                if (slot != null) {
-                                    viewModel.setFavoriteSlot(slot, app.componentName)
-                                    currentRoute = ScreenRoute.Home
-                                } else {
-                                    viewModel.launchApp(app.componentName)
-                                }
-                            },
-                            onSaveHiddenApps = viewModel::setHiddenApps,
-                            onSaveCustomOrder = viewModel::setDrawerCustomOrder,
-                            onResetOrder = viewModel::resetDrawerOrder,
-                            onIconSizeChange = viewModel::setDrawerIconSize,
-                            onBack = { currentRoute = ScreenRoute.Home }
-                        )
-
-                        is ScreenRoute.Settings -> SettingsScreen(
-                            initialTab = route.initialTab,
-                            settings = settings,
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!settings.onboardingCompleted) {
+                        OnboardingScreen(
                             permissions = permissions,
-                            installedApps = installedApps,
-                            diagnosticLogs = diagnosticLogs,
-                            isFetchingHomeLocation = isFetchingHomeLocation,
-                            isFetchingWorkLocation = isFetchingWorkLocation,
-                            homeSavedFeedback = homeSavedFeedback,
-                            workSavedFeedback = workSavedFeedback,
-                            onBack = { currentRoute = ScreenRoute.Home },
-                            onUseAlbumAccentChange = viewModel::setUseAlbumAccentColor,
-                            onFixedAccentChange = viewModel::setFixedAccentColorHex,
-                            onFontPresetChange = viewModel::setFontPreset,
-                            onImportFont = viewModel::importCustomFont,
-                            onReadingScaleChange = viewModel::setReadingScale,
-                            onSwapHomeSidesChange = viewModel::setSwapHomeSides,
-                            onSecondaryTopSlotChange = viewModel::setSecondaryTopSlot,
-                            onSecondaryBottomSlotChange = viewModel::setSecondaryBottomSlot,
-                            onClockFormatChange = viewModel::setClockFormat,
-                            onClockAlignmentChange = viewModel::setClockAlignment,
-                            onClockSizeChange = viewModel::setClockSize,
-                            onThemeChange = viewModel::setThemeId,
-                            onThemeColorModeChange = viewModel::setThemeColorMode,
-                            onHomeDisplayModeChange = viewModel::setHomeDisplayMode,
-                            onFullscreenChange = viewModel::setFullscreenMode,
-                            onDefaultNavChange = viewModel::setDefaultNavPackage,
-                            onSaveHomeAddress = viewModel::saveHomeAddress,
-                            onSaveWorkAddress = viewModel::saveWorkAddress,
-                            onUseCurrentLocationHome = viewModel::useCurrentLocationForHome,
-                            onUseCurrentLocationWork = viewModel::useCurrentLocationForWork,
-                            onImportVehicleImage = viewModel::importVehicleImage,
-                            onRemoveVehicleImage = viewModel::removeVehicleImage,
-                            onDefaultMusicChange = viewModel::setDefaultMusicPackage,
-                            onImportFallbackCover = viewModel::importFallbackCover,
-                            onRemoveFallbackCover = viewModel::removeFallbackCover,
                             onRequestNotificationAccess = viewModel::openNotificationListenerSettings,
                             onRequestLocationPermission = requestLocation,
                             onRequestDefaultLauncher = viewModel::openHomeSettings,
-                            onClearDiagnostics = viewModel::clearDiagnosticLogs
+                            onFinish = {
+                                splashDismissed = true
+                                viewModel.completeOnboarding()
+                            }
                         )
+                    } else {
+                        AnimatedContent(
+                            targetState = currentRoute,
+                            transitionSpec = {
+                                if (targetState == ScreenRoute.Home) {
+                                    (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 12 }) togetherWith
+                                        (fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 12 })
+                                } else {
+                                    (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 }) togetherWith
+                                        (fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
+                                }
+                            },
+                            label = "screen_transition"
+                        ) { route ->
+                            when (route) {
+                                ScreenRoute.Home -> HomePagerScreen(
+                                    pagerState = pagerState,
+                                    settings = settings,
+                                    navigationState = navigationState,
+                                    mediaState = mediaState,
+                                    idleMusicApp = idleMusicApp,
+                                    systemStatus = systemStatus,
+                                    hasMissingPermission = permissions.hasAnyMissing,
+                                    installedApps = installedApps,
+                                    onOpenActiveNav = viewModel::openActiveNavApp,
+                                    onHomeClick = {
+                                        viewModel.navigateHome(
+                                            onMissingAddress = {
+                                                currentRoute = ScreenRoute.Settings(SettingsTab.VEHICLE)
+                                            }
+                                        )
+                                    },
+                                    onWorkClick = {
+                                        viewModel.navigateWork(
+                                            onMissingAddress = {
+                                                currentRoute = ScreenRoute.Settings(SettingsTab.VEHICLE)
+                                            }
+                                        )
+                                    },
+                                    onOpenMapClick = viewModel::openDefaultMap,
+                                    onTogglePlayPause = viewModel::togglePlayPause,
+                                    onPrevious = viewModel::skipToPrevious,
+                                    onNext = viewModel::skipToNext,
+                                    onOpenMusicApp = viewModel::openCurrentMusicApp,
+                                    onPlayIdleApp = viewModel::playIdleMusicApp,
+                                    onLaunchApp = viewModel::launchApp,
+                                    onPickFavoriteSlot = { slot ->
+                                        currentRoute = ScreenRoute.Drawer(selectingSlot = slot)
+                                    },
+                                    onRemoveFavoriteSlot = { slot ->
+                                        viewModel.setFavoriteSlot(slot, null)
+                                    },
+                                    onOpenDrawer = {
+                                        currentRoute = ScreenRoute.Drawer(selectingSlot = null)
+                                    },
+                                    onOpenSettings = {
+                                        currentRoute = ScreenRoute.Settings(SettingsTab.PANEL)
+                                    }
+                                )
+
+                                is ScreenRoute.Drawer -> AppDrawerScreen(
+                                    allApps = installedApps,
+                                    hiddenApps = settings.hiddenApps,
+                                    customOrder = settings.drawerCustomOrder,
+                                    iconSize = settings.drawerIconSize,
+                                    useOemIcons = settings.useOemIcons,
+                                    isSelectionMode = route.selectingSlot != null,
+                                    onSelectApp = { app ->
+                                        val slot = route.selectingSlot
+                                        if (slot != null) {
+                                            viewModel.setFavoriteSlot(slot, app.componentName)
+                                            currentRoute = ScreenRoute.Home
+                                        } else {
+                                            viewModel.launchApp(app.componentName)
+                                        }
+                                    },
+                                    onSaveHiddenApps = viewModel::setHiddenApps,
+                                    onSaveCustomOrder = viewModel::setDrawerCustomOrder,
+                                    onResetOrder = viewModel::resetDrawerOrder,
+                                    onIconSizeChange = viewModel::setDrawerIconSize,
+                                    onBack = { currentRoute = ScreenRoute.Home }
+                                )
+
+                                is ScreenRoute.Settings -> SettingsScreen(
+                                    initialTab = route.initialTab,
+                                    settings = settings,
+                                    permissions = permissions,
+                                    installedApps = installedApps,
+                                    diagnosticLogs = diagnosticLogs,
+                                    hasDndAccess = hasDndAccess,
+                                    isFetchingHomeLocation = isFetchingHomeLocation,
+                                    isFetchingWorkLocation = isFetchingWorkLocation,
+                                    homeSavedFeedback = homeSavedFeedback,
+                                    workSavedFeedback = workSavedFeedback,
+                                    onBack = { currentRoute = ScreenRoute.Home },
+                                    onUseAlbumAccentChange = viewModel::setUseAlbumAccentColor,
+                                    onFixedAccentChange = viewModel::setFixedAccentColorHex,
+                                    onUseOemIconsChange = viewModel::setUseOemIcons,
+                                    onFontPresetChange = viewModel::setFontPreset,
+                                    onImportFont = viewModel::importCustomFont,
+                                    onReadingScaleChange = viewModel::setReadingScale,
+                                    onSwapHomeSidesChange = viewModel::setSwapHomeSides,
+                                    onPrimaryCardSlotChange = viewModel::setPrimaryCardSlot,
+                                    onSecondaryTopSlotChange = viewModel::setSecondaryTopSlot,
+                                    onSecondaryBottomSlotChange = viewModel::setSecondaryBottomSlot,
+                                    onClockFormatChange = viewModel::setClockFormat,
+                                    onClockAlignmentChange = viewModel::setClockAlignment,
+                                    onClockSizeChange = viewModel::setClockSize,
+                                    onThemeChange = viewModel::setThemeId,
+                                    onThemeColorModeChange = viewModel::setThemeColorMode,
+                                    onHomeDisplayModeChange = viewModel::setHomeDisplayMode,
+                                    onFullscreenChange = viewModel::setFullscreenMode,
+                                    onDefaultNavChange = viewModel::setDefaultNavPackage,
+                                    onSaveHomeAddress = viewModel::saveHomeAddress,
+                                    onSaveWorkAddress = viewModel::saveWorkAddress,
+                                    onUseCurrentLocationHome = viewModel::useCurrentLocationForHome,
+                                    onUseCurrentLocationWork = viewModel::useCurrentLocationForWork,
+                                    onImportVehicleImage = viewModel::importVehicleImage,
+                                    onRemoveVehicleImage = viewModel::removeVehicleImage,
+                                    onRestoreDefaultVehicleImage = viewModel::restoreDefaultVehicleImage,
+                                    onWelcomeEnabledChange = viewModel::setWelcomeEnabled,
+                                    onVehicleNameChange = viewModel::setVehicleName,
+                                    onImportBrandLogo = viewModel::importBrandLogo,
+                                    onRemoveBrandLogo = viewModel::removeBrandLogo,
+                                    onDrivingModeBlockPopupsChange = viewModel::setDrivingModeBlockPopups,
+                                    onOpenMapsNotificationSettings = viewModel::openMapsNotificationSettings,
+                                    onDefaultMusicChange = viewModel::setDefaultMusicPackage,
+                                    onImportFallbackCover = viewModel::importFallbackCover,
+                                    onRemoveFallbackCover = viewModel::removeFallbackCover,
+                                    onRequestNotificationAccess = viewModel::openNotificationListenerSettings,
+                                    onRequestLocationPermission = requestLocation,
+                                    onRequestDefaultLauncher = viewModel::openHomeSettings,
+                                    onSendBugReportEmail = viewModel::sendBugReportEmail,
+                                    onClearDiagnostics = viewModel::clearDiagnosticLogs
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = settings.welcomeEnabled && !splashDismissed,
+                            enter = fadeIn(tween(150)),
+                            exit = fadeOut(tween(420))
+                        ) {
+                            WelcomeSplashOverlay(
+                                vehicleName = settings.vehicleName,
+                                vehicleImagePath = settings.vehicleImagePath,
+                                hideDefaultVehicleImage = settings.hideDefaultVehicleImage,
+                                brandLogoPath = settings.vehicleBrandLogoPath,
+                                onFinished = { splashDismissed = true }
+                            )
+                        }
                     }
+
+                    // Global OEM Toast banner at top center
+                    OemToastBanner(message = toastMessage)
                 }
             }
         }

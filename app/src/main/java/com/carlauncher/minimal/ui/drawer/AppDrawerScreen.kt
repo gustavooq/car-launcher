@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +60,8 @@ import coil.compose.AsyncImage
 import com.carlauncher.minimal.data.apps.DrawerAppOrdering
 import com.carlauncher.minimal.data.model.AppInfo
 import com.carlauncher.minimal.data.model.DrawerIconSize
+import com.carlauncher.minimal.ui.components.OemAppIcon
+import com.carlauncher.minimal.ui.components.OemBottomSheetPanel
 import com.carlauncher.minimal.ui.theme.LocalLauncherTheme
 
 @Composable
@@ -69,6 +70,7 @@ fun AppDrawerScreen(
     hiddenApps: Set<String>,
     customOrder: List<String>,
     iconSize: DrawerIconSize,
+    useOemIcons: Boolean,
     isSelectionMode: Boolean,
     onSelectApp: (AppInfo) -> Unit,
     onSaveHiddenApps: (Set<String>) -> Unit,
@@ -284,6 +286,7 @@ fun AppDrawerScreen(
                                 DrawerAppTile(
                                     app = app,
                                     iconSizeDp = iconSize.sizeDp,
+                                    useOemIcons = useOemIcons,
                                     isOrganizing = isOrganizing,
                                     isSelectedForSwap = isSwapSelected,
                                     onClick = {
@@ -425,6 +428,7 @@ fun AppDrawerScreen(
 private fun DrawerAppTile(
     app: AppInfo,
     iconSizeDp: Int,
+    useOemIcons: Boolean,
     isOrganizing: Boolean,
     isSelectedForSwap: Boolean,
     onClick: () -> Unit,
@@ -462,13 +466,11 @@ private fun DrawerAppTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (app.icon != null) {
-                    AsyncImage(
-                        model = app.icon,
-                        contentDescription = app.label,
-                        modifier = Modifier.size(iconSizeDp.dp)
-                    )
-                }
+                OemAppIcon(
+                    app = app,
+                    useOemIcons = useOemIcons,
+                    size = iconSizeDp.dp
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = app.label,
@@ -496,65 +498,74 @@ private fun HideAppsDialog(
     val cfg = theme.config
     var draftHidden by remember { mutableStateOf(initialHidden) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = cfg.surfaceElevatedColor,
-        title = {
-            Text("Esconder aplicativos", color = cfg.textPrimary, fontFamily = theme.uiFont)
-        },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 340.dp)
+    OemBottomSheetPanel(
+        title = "Esconder aplicativos",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
             ) {
-                items(allApps, key = { it.componentName }) { app ->
-                    val isHidden = app.componentName in draftHidden
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                draftHidden = if (isHidden) draftHidden - app.componentName
-                                else draftHidden + app.componentName
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = isHidden,
-                            onCheckedChange = { checked ->
-                                draftHidden = if (checked) draftHidden + app.componentName
-                                else draftHidden - app.componentName
-                            },
-                            colors = CheckboxDefaults.colors(checkedColor = theme.accent)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        if (app.icon != null) {
-                            AsyncImage(model = app.icon, contentDescription = null, modifier = Modifier.size(30.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Text(
-                            text = app.label,
-                            color = cfg.textPrimary,
-                            fontFamily = theme.uiFont,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = cfg.textSecondary, fontFamily = theme.uiFont)
+                }
+                Surface(
+                    onClick = { onSave(draftHidden) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = theme.accent
+                ) {
+                    Text(
+                        text = "Salvar",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(draftHidden) }) {
-                Text("Salvar", color = theme.accent, fontFamily = theme.uiFont)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = cfg.textSecondary, fontFamily = theme.uiFont)
+        }
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+        ) {
+            items(allApps, key = { it.componentName }) { app ->
+                val isHidden = app.componentName in draftHidden
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            draftHidden = if (isHidden) draftHidden - app.componentName
+                            else draftHidden + app.componentName
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isHidden,
+                        onCheckedChange = { checked ->
+                            draftHidden = if (checked) draftHidden + app.componentName
+                            else draftHidden - app.componentName
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = theme.accent)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (app.icon != null) {
+                        AsyncImage(model = app.icon, contentDescription = null, modifier = Modifier.size(30.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                    Text(
+                        text = app.label,
+                        color = cfg.textPrimary,
+                        fontFamily = theme.uiFont,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -566,41 +577,33 @@ private fun IconSizeDialog(
     val theme = LocalLauncherTheme.current
     val cfg = theme.config
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = cfg.surfaceElevatedColor,
-        title = {
-            Text("Tamanho dos ícones", color = cfg.textPrimary, fontFamily = theme.uiFont)
-        },
-        text = {
-            Column {
-                DrawerIconSize.entries.forEach { size ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(size) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = size == currentSize,
-                            onClick = { onSelect(size) },
-                            colors = RadioButtonDefaults.colors(selectedColor = theme.accent)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${size.label} (${size.sizeDp}dp)",
-                            color = cfg.textPrimary,
-                            fontFamily = theme.uiFont
-                        )
-                    }
+    OemBottomSheetPanel(
+        title = "Tamanho dos ícones",
+        onDismiss = onDismiss
+    ) {
+        Column(modifier = Modifier.padding(bottom = 10.dp)) {
+            DrawerIconSize.entries.forEach { size ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(size) }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = size == currentSize,
+                        onClick = { onSelect(size) },
+                        colors = RadioButtonDefaults.colors(selectedColor = theme.accent)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "${size.label} (${size.sizeDp}dp)",
+                        color = cfg.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontSize = (16 * theme.scaleFactor).sp
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
-            }
         }
-    )
+    }
 }

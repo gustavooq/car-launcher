@@ -62,6 +62,7 @@ fun MediaCard(
     mediaState: MediaState,
     idleApp: AppInfo?,
     useDynamicLighting: Boolean,
+    useOemIcons: Boolean,
     customFallbackCoverPath: String?,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -159,6 +160,7 @@ fun MediaCard(
             } else {
                 IdleMediaContent(
                     idleApp = idleApp,
+                    useOemIcons = useOemIcons,
                     accent = animatedAccent,
                     onPlayIdleApp = onPlayIdleApp
                 )
@@ -525,6 +527,7 @@ private fun FullscreenActiveMediaContent(
 @Composable
 private fun IdleMediaContent(
     idleApp: AppInfo?,
+    useOemIcons: Boolean,
     accent: Color,
     onPlayIdleApp: (String) -> Unit
 ) {
@@ -550,13 +553,12 @@ private fun IdleMediaContent(
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (idleApp.icon != null) {
-                    AsyncImage(
-                        model = idleApp.icon,
-                        contentDescription = idleApp.label,
-                        modifier = Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                if (idleApp.icon != null || useOemIcons) {
+                    OemAppIcon(
+                        app = idleApp,
+                        useOemIcons = useOemIcons,
+                        size = 76.dp,
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp))
                     )
                 } else {
                     DefaultAlbumArt(accent = accent, modifier = Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)))

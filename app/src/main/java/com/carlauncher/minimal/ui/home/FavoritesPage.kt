@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.GpsOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,14 +50,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.carlauncher.minimal.data.model.AppInfo
 import com.carlauncher.minimal.service.system.SystemStatus
+import com.carlauncher.minimal.ui.components.OemAppIcon
+import com.carlauncher.minimal.ui.components.OemBottomSheetPanel
 import com.carlauncher.minimal.ui.theme.LocalLauncherTheme
 
 @Composable
 fun FavoritesPage(
     systemStatus: SystemStatus,
+    useOemIcons: Boolean,
     hasMissingPermission: Boolean,
     favoriteSlots: Map<Int, String>,
     installedApps: List<AppInfo>,
@@ -194,6 +195,7 @@ fun FavoritesPage(
                             val app = favoriteSlots[slot]?.let { appsByComponent[it] }
                             FavoriteSlotTile(
                                 app = app,
+                                useOemIcons = useOemIcons,
                                 onClick = {
                                     if (app != null) onLaunchApp(app.componentName)
                                     else onPickFavoriteSlot(slot)
@@ -216,44 +218,48 @@ fun FavoritesPage(
     val selectedSlot = menuSlot
     if (selectedSlot != null) {
         val currentApp = favoriteSlots[selectedSlot]?.let { appsByComponent[it] }
-        AlertDialog(
-            onDismissRequest = { menuSlot = null },
-            containerColor = cfg.surfaceElevatedColor,
-            title = {
-                Text(
-                    text = currentApp?.label ?: "Atalho",
-                    color = cfg.textPrimary,
-                    fontFamily = theme.uiFont
-                )
-            },
-            text = {
-                Text(
-                    text = "O que deseja fazer com este slot?",
-                    color = cfg.textSecondary,
-                    fontFamily = theme.uiFont
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        menuSlot = null
-                        onPickFavoriteSlot(selectedSlot)
-                    }
+        OemBottomSheetPanel(
+            title = currentApp?.label ?: "Atalho",
+            onDismiss = { menuSlot = null },
+            footer = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
                 ) {
-                    Text("Trocar app", color = theme.accent, fontFamily = theme.uiFont)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        menuSlot = null
-                        onRemoveFavoriteSlot(selectedSlot)
+                    TextButton(
+                        onClick = {
+                            menuSlot = null
+                            onRemoveFavoriteSlot(selectedSlot)
+                        }
+                    ) {
+                        Text("Remover", color = Color(0xFFEF4444), fontFamily = theme.uiFont)
                     }
-                ) {
-                    Text("Remover", color = Color(0xFFEF4444), fontFamily = theme.uiFont)
+                    Surface(
+                        onClick = {
+                            menuSlot = null
+                            onPickFavoriteSlot(selectedSlot)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = theme.accent
+                    ) {
+                        Text(
+                            text = "Trocar app",
+                            color = Color.White,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
-        )
+        ) {
+            Text(
+                text = "Escolha se deseja substituir este atalho ou remover da tela de favoritos.",
+                color = cfg.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = (15 * theme.scaleFactor).sp
+            )
+        }
     }
 }
 
@@ -261,6 +267,7 @@ fun FavoritesPage(
 @Composable
 private fun FavoriteSlotTile(
     app: AppInfo?,
+    useOemIcons: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -320,13 +327,11 @@ private fun FavoriteSlotTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (app.icon != null) {
-                    AsyncImage(
-                        model = app.icon,
-                        contentDescription = app.label,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
+                OemAppIcon(
+                    app = app,
+                    useOemIcons = useOemIcons,
+                    size = 64.dp
+                )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = app.label,

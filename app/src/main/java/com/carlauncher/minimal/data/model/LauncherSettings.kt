@@ -15,11 +15,23 @@ enum class FontPreset(val id: String, val label: String) {
 
 enum class ReadingScale(val id: String, val label: String, val factor: Float) {
     NORMAL("normal", "Normal", 1.0f),
-    LARGE("large", "Grande", 1.15f);
+    LARGE("large", "Grande", 1.15f),
+    HUGE("huge", "Enorme", 1.30f);
 
     companion object {
         fun fromId(id: String?): ReadingScale =
             entries.firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
+enum class PrimaryCardSlot(val id: String, val label: String) {
+    GPS_VEHICLE("gps_vehicle", "GPS / Veículo"),
+    PLAYER("player", "Player"),
+    CLOCK("clock", "Relógio");
+
+    companion object {
+        fun fromId(id: String?): PrimaryCardSlot =
+            entries.firstOrNull { it.id == id } ?: GPS_VEHICLE
     }
 }
 
@@ -119,11 +131,18 @@ data class LauncherSettings(
     val themeColorMode: ThemeColorMode = ThemeColorMode.DARK,
     val homeDisplayMode: HomeDisplayMode = HomeDisplayMode.DEFAULT,
     val swapHomeSides: Boolean = false,
+    val primaryCardSlot: PrimaryCardSlot = PrimaryCardSlot.GPS_VEHICLE,
     val secondaryTopSlot: SecondaryTopSlot = SecondaryTopSlot.MEDIA,
     val secondaryBottomSlot: SecondaryBottomSlot = SecondaryBottomSlot.CLOCK,
     val clockFormat: ClockFormat = ClockFormat.H24,
     val clockAlignment: ClockAlignment = ClockAlignment.LEFT,
     val clockSize: ClockSize = ClockSize.NORMAL,
+    val useOemIcons: Boolean = false,
+    val welcomeEnabled: Boolean = true,
+    val vehicleName: String = "",
+    val vehicleBrandLogoPath: String? = null,
+    val hideDefaultVehicleImage: Boolean = false,
+    val drivingModeBlockPopups: Boolean = false,
     val fullscreenMode: Boolean = true,
     val homeAddress: String = "",
     val homeLat: Double? = null,

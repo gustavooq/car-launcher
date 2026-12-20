@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +20,7 @@ import com.carlauncher.minimal.data.model.LauncherSettings
 import com.carlauncher.minimal.data.model.MediaState
 import com.carlauncher.minimal.data.model.NavigationState
 import com.carlauncher.minimal.data.model.NotificationDiagnosticEntry
+import com.carlauncher.minimal.data.model.PrimaryCardSlot
 import com.carlauncher.minimal.data.model.ReadingScale
 import com.carlauncher.minimal.data.model.SecondaryBottomSlot
 import com.carlauncher.minimal.data.model.SecondaryTopSlot
@@ -28,6 +30,7 @@ import com.carlauncher.minimal.data.storage.InternalFileStorage
 import com.carlauncher.minimal.service.NotificationBridge
 import com.carlauncher.minimal.service.location.SpeedometerTracker
 import com.carlauncher.minimal.service.media.MediaSessionController
+import com.carlauncher.minimal.service.system.DrivingModeController
 import com.carlauncher.minimal.service.system.SystemStatus
 import com.carlauncher.minimal.service.system.SystemStatusMonitor
 import kotlinx.coroutines.delay
@@ -50,10 +53,11 @@ data class PermissionsStatus(
 }
 
 enum class SettingsTab(val label: String) {
+    PANEL("Painel"),
     APPEARANCE("Aparência"),
+    VEHICLE("Veículo"),
     THEMES("Temas"),
-    NAVIGATION_VEHICLE("Navegação e Veículo"),
-    MUSIC("Música"),
+    INFO("Informações"),
     PERMISSIONS("Permissões")
 }
 
@@ -65,6 +69,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val fileStorage = InternalFileStorage(context)
     private val speedometer = SpeedometerTracker(context)
     private val systemMonitor = SystemStatusMonitor(context)
+    private val drivingMode = DrivingModeController(context)
     private val mediaController = MediaSessionController(
         context = context,
         preferredPackageProvider = { settings.value.defaultMusicPackage },
@@ -146,6 +151,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _permissions = MutableStateFlow(PermissionsStatus())
     val permissions: StateFlow<PermissionsStatus> = _permissions.asStateFlow()
 
+    private val _hasDndAccess = MutableStateFlow(drivingMode.hasPolicyAccess())
+    val hasDndAccess: StateFlow<Boolean> = _hasDndAccess.asStateFlow()
+
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
@@ -176,9 +184,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         systemMonitor.start()
         mediaController.start()
         mediaController.refreshSessions()
+        if (settings.value.drivingModeBlockPopups) {
+            drivingMode.applyDrivingMode(true)
+        }
     }
 
     fun onPause() {
+        drivingMode.restore()
         speedometer.stop()
         systemMonitor.stop()
         mediaController.stop()
@@ -197,6 +209,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hasLocationPermission = SpeedometerTracker.hasLocationPermission(context),
             isDefaultLauncher = checkIsDefaultLauncher()
         )
+        _hasDndAccess.value = drivingMode.hasPolicyAccess()
     }
 
     private fun checkIsDefaultLauncher(): Boolean {
@@ -347,6 +360,92 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepo.setSwapHomeSides(swap) }
     }
 
+    fun setPrimaryCardSlot(slot: PrimaryCardSlot) {
+        viewModelScope.launch { settingsRepo.setPrimaryCardSlot(slot) }
+    }
+
+    fun setUseOemIcons(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setUseOemIcons(enabled) }
+    }
+
+    fun setWelcomeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setWelcomeEnabled(enabled) }
+    }
+
+    fun setVehicleName(name: String) {
+        viewModelScope.launch {
+            settingsRepo.setVehicleName(name)
+            showToast("Nome do veículo salvo ✓")
+        }
+    }
+
+    fun importBrandLogo(uri: Uri) {
+        viewModelScope.launch {
+            val path = fileStorage.importBrandLogoImage(uri)
+            if (path != null) {
+                settingsRepo.setVehicleBrandLogoPath(path)
+                showToast("Logo da marca salvo ✓")
+            } else {
+                showToast("Não foi possível importar o logo")
+            }
+        }
+    }
+
+    fun removeBrandLogo() {
+        viewModelScope.launch {
+            fileStorage.removeBrandLogoImage()
+            settingsRepo.setVehicleBrandLogoPath(null)
+            showToast("Logo removido")
+        }
+    }
+
+    fun setDrivingModeBlockPopups(enabled: Boolean) {
+        if (enabled && !drivingMode.hasPolicyAccess()) {
+            showToast("Autorize 'Não Perturbe' para bloquear pop-ups")
+            drivingMode.openPolicyAccessSettings()
+            return
+        }
+        viewModelScope.launch { settingsRepo.setDrivingModeBlockPopups(enabled) }
+        drivingMode.applyDrivingMode(enabled)
+        showToast(if (enabled) "Modo Direção ativado ✓" else "Modo Direção desativado")
+    }
+
+    fun openMapsNotificationSettings() {
+        drivingMode.openGoogleMapsNotificationSettings()
+    }
+
+    fun sendBugReportEmail() {
+        val body = buildString {
+            appendLine("Olá! Gostaria de reportar um bug ou sugerir uma melhoria no Car Launcher:")
+            appendLine()
+            appendLine("[Descreva aqui o que aconteceu ou sua sugestão]")
+            appendLine()
+            appendLine("---")
+            appendLine("Versão do app: 1.1.0")
+            appendLine("Aparelho: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        }
+        val mailtoIntent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:suporteprontobot@gmail.com")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf("suporteprontobot@gmail.com"))
+            putExtra(Intent.EXTRA_SUBJECT, "Feedback / Bug — Car Launcher v1.1.0")
+            putExtra(Intent.EXTRA_TEXT, body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(mailtoIntent) }.isFailure) {
+            val fallback = Intent(Intent.ACTION_SEND).apply {
+                type = "message/rfc822"
+                putExtra(Intent.EXTRA_EMAIL, arrayOf("suporteprontobot@gmail.com"))
+                putExtra(Intent.EXTRA_SUBJECT, "Feedback / Bug — Car Launcher v1.1.0")
+                putExtra(Intent.EXTRA_TEXT, body)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(fallback) }.isFailure) {
+                showToast("Nenhum app de e-mail encontrado. Envie para suporteprontobot@gmail.com")
+            }
+        }
+    }
+
     fun setSecondaryTopSlot(slot: SecondaryTopSlot) {
         viewModelScope.launch { settingsRepo.setSecondaryTopSlot(slot) }
     }
@@ -455,7 +554,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val path = fileStorage.importVehicleImage(uri)
             if (path != null) {
                 settingsRepo.setVehicleImagePath(path)
-                showToast("Imagem do veículo atualizada")
+                settingsRepo.setHideDefaultVehicleImage(false)
+                showToast("Imagem do veículo atualizada ✓")
             } else {
                 showToast("Não foi possível importar a imagem")
             }
@@ -466,6 +566,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             fileStorage.removeVehicleImage()
             settingsRepo.setVehicleImagePath(null)
+            settingsRepo.setHideDefaultVehicleImage(true)
+            showToast("Imagem do veículo removida")
+        }
+    }
+
+    fun restoreDefaultVehicleImage() {
+        viewModelScope.launch {
+            fileStorage.removeVehicleImage()
+            settingsRepo.setVehicleImagePath(null)
+            settingsRepo.setHideDefaultVehicleImage(false)
+            showToast("Foto padrão restaurada ✓")
         }
     }
 
